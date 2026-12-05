@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oremos Juntos</title>
+<style>
+:root{--bg:#f3f6f8;--card:#fff;--fg:#14233a;--acc:#1d4e89;--on:#fff;--soft:#dce6f0;--size:20px}
+*{box-sizing:border-box}
+html{font-size:var(--size)}
+body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.5 system-ui,sans-serif}
+main{max-width:34rem;margin:0 auto;padding:16px 16px 40px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h1{font:700 1.5rem Georgia,serif;margin:0}
+h2{font:700 1.25rem Georgia,serif;margin:0 0 12px}
+button{font:inherit;font-weight:600;min-height:56px;padding:10px 16px;border-radius:10px;border:2px solid var(--acc);background:var(--card);color:var(--acc)}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:4px solid #d99a00;outline-offset:2px}
+.main{background:var(--acc);color:var(--on);width:100%;margin-top:12px}
+.wide{width:100%;margin-top:12px}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+nav button[aria-current=true]{background:var(--acc);color:var(--on)}
+section{background:var(--card);border-radius:14px;padding:18px}
+.big{background:var(--soft);border-radius:10px;padding:18px;margin-top:12px;font:1.2rem/1.6 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere}
+textarea,input{font:inherit;width:100%;padding:12px;border-radius:10px;border:2px solid var(--acc)}
+li{margin-bottom:10px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Oremos Juntos</h1>
+<div><button id="menos" aria-label="Letra más chica">A−</button> <button id="mas" aria-label="Letra más grande">A+</button></div></header>
+<nav id="nav">
+<button data-s="gratitud">Gratitud</button>
+<button data-s="canasta">Canasta</button>
+<button data-s="promesas">Promesas</button>
+<button data-s="frases">Frases</button>
+</nav>
+
+<section id="gratitud">
+<h2>Memorial de gratitud</h2>
+<p>Quien quiera, cuente brevemente una oración que Dios le haya respondido.</p>
+<div class="big">¿Cuándo sintió que Dios le ayudó?
+¿Por qué quiere dar gracias hoy?</div>
+<p>Al terminar, oren juntos dando gracias.</p>
+</section>
+
+<section id="canasta" hidden>
+<h2>Canasta de peticiones</h2>
+<p>Escriba su pedido desde su teléfono (sin nombre, si prefiere). Todos los que tengan el enlace podrán leerlo.</p>
+<textarea id="texto" rows="3" maxlength="400" aria-label="Escriba su petición" placeholder="Escriba su petición"></textarea>
+<button class="main" id="guardar">Poner en la canasta</button>
+<p id="estado" aria-live="polite"></p>
+<p id="cuenta"></p>
+<div id="lista"></div>
+<button class="wide" id="admin">Administrador</button>
+<div id="panel" hidden>
+<p><label for="clave">Clave de administrador</label></p>
+<input id="clave" type="password" autocomplete="off">
+<p>Ahora puede borrar una petición o todas.</p>
+<button class="wide" id="vaciar">Borrar todas</button>
+</div>
+</section>
+
+<section id="promesas" hidden>
+<h2>Promesas</h2>
+<p>Saque una promesa, léala y haga una oración corta.</p>
+<button class="main" id="promesa">Sacar una promesa</button>
+<div class="big" id="vprom" hidden aria-live="polite"></div>
+</section>
+
+<section id="frases" hidden>
+<h2>Oración por frases</h2>
+<p>Quien quiera, complete la frase.</p>
+<div class="big" id="frase" aria-live="polite"></div>
+<button class="main" id="sig">Siguiente frase</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const leer=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const poner=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+
+let size=leer('size',20);
+function letra(d){size=Math.min(30,Math.max(18,size+d));document.documentElement.style.setProperty('--size',size+'px');poner('size',size)}
+letra(0);$('mas').onclick=()=>letra(2);$('menos').onclick=()=>letra(-2);
+
+const botones=[...$('nav').children];
+function ver(s){botones.forEach(b=>{const on=b.dataset.s===s;b.setAttribute('aria-current',on);$(b.dataset.s).hidden=!on})}
+botones.forEach(b=>b.onclick=()=>ver(b.dataset.s));ver('gratitud');
+
+// Pegue aquí la dirección de su base de datos de Firebase
+const BASE='https://oremos-juntos-3e715-default-rtdb.firebaseio.com';
+const SALA=BASE.replace(/\/+$/,'')+'/sala_k7m2q9x4';
+const lista=$('lista');
+const estado=t=>$('estado').textContent=t;
+let pendiente=null, reloj, datos={};
+async function pedir(url,op){const r=await fetch(url,op);if(!r.ok){const e=new Error(r.status);e.codigo=r.status;throw e}return r.json()}
+function boton(id,texto){const b=document.createElement('button');b.className='wide';b.textContent=pendiente===id?'Toque otra vez para confirmar':texto;b.onclick=()=>borrar(id);return b}
+function pintar(){
+const v=Object.entries(datos);$('cuenta').textContent='Peticiones en la canasta: '+v.length;
+lista.replaceChildren(...v.map(([id,t])=>{const d=document.createElement('div');d.className='big';d.textContent=t;
+if(!$('panel').hidden)d.append(document.createElement('br'),boton(id,'Borrar esta'));return d}));
+$('vaciar').textContent=pendiente==='todas'?'Toque otra vez para borrar TODAS':'Borrar todas'}
+async function actualizar(){
+if(!BASE.startsWith('https://')){$('cuenta').textContent='Falta conectar la base de datos.';return}
+try{datos=await pedir(SALA+'/peticiones.json',{cache:'no-store'})||{};pintar()}
+catch(e){$('cuenta').textContent='No se pudo cargar la canasta. Revise su internet.'}}
+async function borrar(id){
+const clave=$('clave').value;if(!clave)return estado('Escriba la clave de administrador.');
+clearTimeout(reloj);
+if(pendiente!==id){pendiente=id;reloj=setTimeout(()=>{pendiente=null;pintar()},5000);return pintar()}
+pendiente=null;
+const cambios={permiso:{clave,hora:{'.sv':'timestamp'}}};
+cambios[id==='todas'?'peticiones':'peticiones/'+id]=null;
+try{await pedir(SALA+'.json',{method:'PATCH',body:JSON.stringify(cambios)});estado('Borrado.');await actualizar()}
+catch(e){estado(e.codigo===401?'Clave incorrecta. No se borró nada.':'No se pudo borrar. Intente otra vez.');pintar()}}
+$('guardar').onclick=async()=>{const t=$('texto').value.trim();if(!t)return estado('Primero escriba su petición.');
+$('guardar').disabled=true;estado('Enviando…');
+try{await pedir(SALA+'/peticiones.json',{method:'POST',body:JSON.stringify(t)});$('texto').value='';estado('Su petición está en la canasta.');await actualizar()}
+catch(e){estado('No se pudo enviar. Intente otra vez.')}
+$('guardar').disabled=false};
+$('admin').onclick=()=>{$('panel').hidden=!$('panel').hidden;$('clave').value='';pendiente=null;pintar()};
+$('vaciar').onclick=()=>borrar('todas');
+actualizar();setInterval(actualizar,5000);
+
+const P=[['No temas, que yo soy contigo; no desmayes, que yo soy tu Dios que te esfuerzo: siempre te ayudaré, siempre te sustentaré con la diestra de mi justicia.','Isaías 41:10'],
+['Dios es nuestro amparo y fortaleza, pronto auxilio en las tribulaciones.','Salmos 46:1'],
+['Por nada estéis afanosos; sino sean notorias vuestras peticiones delante de Dios en toda oración y ruego, con hacimiento de gracias.','Filipenses 4:6'],
+['Echando toda vuestra solicitud en él, porque él tiene cuidado de vosotros.','1 Pedro 5:7'],
+['Clama a mí, y te responderé, y te enseñaré cosas grandes y dificultosas que tú no sabes.','Jeremías 33:3'],
+['Venid a mí todos los que estáis trabajados y cargados, que yo os haré descansar.','Mateo 11:28']];
+const mostrar=(id,t)=>{$(id).textContent=t;$(id).hidden=false};
+let mazo=[];
+$('promesa').onclick=()=>{if(!mazo.length)mazo=[...P];const [t,r]=mazo.splice(Math.floor(Math.random()*mazo.length),1)[0];mostrar('vprom','«'+t+'»\n\n'+r+' (RV 1909)')};
+
+const F=['Señor, te alabo porque eres…','Gracias, Señor, por…','En silencio: Perdóname por…','Te pido por…','Confío en ti porque…'];
+let n=0;const frase=()=>$('frase').textContent=F[n];
+$('sig').onclick=()=>{n=(n+1)%F.length;frase()};frase();
+</script>
+</body>
+</html>
