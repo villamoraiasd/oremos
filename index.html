@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Oremos Juntos</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icono-180.png">
+<meta name="apple-mobile-web-app-title" content="Oremos">
+<meta name="theme-color" content="#1d4e89">
 <style>
 :root{--bg:#f3f6f8;--card:#fff;--fg:#14233a;--acc:#1d4e89;--on:#fff;--soft:#dce6f0;--size:20px}
 *{box-sizing:border-box}
@@ -136,6 +140,10 @@ $('promesa').onclick=()=>{if(!mazo.length)mazo=[...P];const [t,r]=mazo.splice(Ma
 const F=['Señor, te alabo porque eres…','Gracias, Señor, por…','En silencio: Perdóname por…','Te pido por…','Confío en ti porque…'];
 let n=0;const frase=()=>$('frase').textContent=F[n];
 $('sig').onclick=()=>{n=(n+1)%F.length;frase()};frase();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+// al volver a la app, busca la version nueva
+let salio=0;
+document.addEventListener('visibilitychange',()=>{if(document.hidden){salio=Date.now()}else if(salio&&Date.now()-salio>600000&&!$('texto').value&&navigator.onLine)location.reload()});
 </script>
 </body>
 </html>
