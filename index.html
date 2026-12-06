@@ -47,6 +47,15 @@ small{display:block;color:var(--muted);font-weight:400;font-size:.8rem}
 #barraAdmin{background:var(--gold);color:#17263d;border-radius:14px;padding:10px;margin-bottom:10px;font-weight:700;text-align:center}
 #barraAdmin button{width:100%;margin-top:6px;background:#17263d;color:#fff;border-color:#17263d}
 #aviso{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:32rem;margin:auto;background:var(--gold);color:#17263d;border-radius:14px;padding:14px;font-weight:700;box-shadow:0 4px 16px #0004}
+#documento h1{font-size:1.3rem}#documento h3{font-size:1rem;margin:18px 0 0}
+#imprimir{display:none}
+@media print{
+header,main,#aviso{display:none!important}
+#imprimir{display:block;color:#000;font:13pt/1.5 Georgia,serif;padding:0 8mm}
+:root,body{background:#fff!important}
+#imprimir h1{font-size:20pt}#imprimir h3{font-size:13pt;margin:0}#imprimir p{white-space:pre-wrap;margin:4pt 0}
+.entrada{break-inside:avoid;margin-bottom:14pt}
+}
 </style>
 </head>
 <body>
@@ -59,6 +68,7 @@ small{display:block;color:var(--muted);font-weight:400;font-size:.8rem}
 <div id="pantalla"></div>
 </main>
 <div id="aviso" role="status" hidden></div>
+<div id="imprimir"></div>
 <script>
 const $=id=>document.getElementById(id);
 const leer=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
@@ -120,7 +130,7 @@ vista=location.hash.slice(1)||'menu';paso='';elegido=null;abierta=null;confirmar
 addEventListener('hashchange',mostrarVista);
 $('abrirAjustes').onclick=()=>ir('ajustes');
 
-const TITULOS={pedidos:'Pedidos',agradecimientos:'Agradecimientos',promesas:'Promesas',frases:'Frases',ajustes:'Ajustes',archivo:'Respuestas de Dios (archivo)',mios:'Mis escritos',registro:'Mi nombre',usuarios:'Usuarios y permisos'};
+const TITULOS={pedidos:'Pedidos',agradecimientos:'Agradecimientos',promesas:'Promesas',frases:'Frases',ajustes:'Ajustes',archivo:'Respuestas de Dios (archivo)',mios:'Mis escritos',registro:'Mi nombre',usuarios:'Usuarios y permisos',documento:'Documento para imprimir'};
 function pintar(){
 $('barraAdmin').hidden=!token;
 const p=$('pantalla');p.replaceChildren();
@@ -138,7 +148,7 @@ const visto={pedidos:'pedido',agradecimientos:'gracias'}[vista];
 if(visto&&cargado){vistos[visto]=Date.now();poner('vistos',vistos)}
 p.append(vista==='archivo'?boton('← Volver a Agradecimientos',()=>ir('agradecimientos'),'ancho'):boton('← Volver al menú',()=>ir('menu'),'ancho'),el('h2','',TITULOS[vista]));
 if(mensaje){const m=el('p','respuesta',mensaje);m.setAttribute('role','status');p.append(m)}
-({registro:pantallaRegistro,usuarios:pantallaUsuarios,pedidos:muro,agradecimientos:muro,archivo:muro,mios:muro,promesas:pantallaPromesas,frases:pantallaFrases,ajustes:pantallaAjustes})[vista](p)}
+({documento:pantallaDocumento,registro:pantallaRegistro,usuarios:pantallaUsuarios,pedidos:muro,agradecimientos:muro,archivo:muro,mios:muro,promesas:pantallaPromesas,frases:pantallaFrases,ajustes:pantallaAjustes})[vista](p)}
 
 /* ---- muros ---- */
 const fecha=h=>new Date(h).toLocaleDateString('es-CL',{day:'numeric',month:'long',year:'numeric'});
@@ -329,6 +339,28 @@ const l=valor('frases');p.append(el('p','','Quien quiera, complete la frase.'));
 if(l.length){nf=nf%l.length;p.append(el('div','grande',l[nf]),boton('Siguiente frase',()=>{nf++;pintar()},'lleno ancho'))}
 if(token)listaAdmin(p,'frases','frase')}
 
+/* ---- documento para leer o imprimir (solo administrador) ---- */
+let cuales='gracias';
+const DOCS={gracias:['Agradecimientos',n=>n.tipo==='gracias'],pedidos:['Pedidos',n=>n.tipo==='pedido'],respuestas:['Respuestas de Dios',n=>n.tipo==='pedido'&&n.respuesta]};
+function crearDocumento(){
+const d=el('div'),[titulo,sirve]=DOCS[cuales];
+const lista=Object.values(datos).filter(sirve).sort((a,b)=>a.hora-b.hora);
+d.append(el('h1','',titulo),el('p','','Oremos Juntos · '+fecha(Date.now())+' · Total: '+lista.length));
+lista.forEach(n=>{const x=el('div','entrada');
+x.append(el('h3','',fecha(n.hora)+' · '+n.nombre),el('p','',(n.tipo==='pedido'?'Pedido: ':'Agradecimiento: ')+n.texto));
+if(n.respuesta)x.append(el('p','','Dios respondió: '+n.respuesta));d.append(x)});
+return d}
+function pantallaDocumento(p){
+if(!token)return p.append(el('p','','Entre como administrador en Ajustes.'));
+const op=el('div','opciones');
+Object.entries(DOCS).forEach(([k,[t]])=>{const b=boton(t,()=>{cuales=k;pintar()});b.setAttribute('aria-pressed',cuales===k);op.append(b)});
+const doc=crearDocumento();doc.id='documento';doc.className='caja';
+p.append(op,boton('Imprimir o guardar en PDF',()=>{$('imprimir').replaceChildren(...crearDocumento().childNodes);window.print()},'ancho lleno'),
+boton('Descargar para Word',()=>{
+const html='<html><head><meta charset="utf-8"><style>body{font-family:Georgia,serif;font-size:14pt}p{white-space:pre-wrap}</style></head><body>'+crearDocumento().innerHTML+'</body></html>';
+const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff',html],{type:'application/msword'}));a.download=DOCS[cuales][0]+'.doc';document.body.append(a);a.click();a.remove()},'ancho'),
+el('p'),doc)}
+
 /* ---- ajustes y administrador ---- */
 let verIngreso=false;
 function pantallaAjustes(p){
@@ -341,7 +373,7 @@ const correo=async()=>{estado.textContent='Enviando…';
 try{await cuenta('sendOobCode',{requestType:'PASSWORD_RESET',email:CORREO});estado.textContent='Enviamos un enlace a '+CORREO+'. Ábralo para crear la clave nueva. Revise también el correo no deseado.'}
 catch(e){estado.textContent='No se pudo enviar el correo. Intente más tarde.'}};
 if(token){const marca=leer('celularAdmin',false);
-a.append(el('p','','La sesión de administrador está abierta. Vuelva al menú para editar o borrar.'),boton('Usuarios y permisos',()=>ir('usuarios'),'ancho lleno'),
+a.append(el('p','','La sesión de administrador está abierta. Vuelva al menú para editar o borrar.'),boton('Usuarios y permisos',()=>ir('usuarios'),'ancho lleno'),boton('Documento para imprimir',()=>ir('documento'),'ancho lleno'),
 boton(marca?'Quitar: este es el celular del administrador':'Marcar como celular del administrador',()=>{poner('celularAdmin',!marca);mensaje=marca?'Marca quitada.':'Este celular le avisará de las solicitudes de permiso.';pintar()},'ancho'),boton('Cambiar clave (por correo)',correo,'ancho'),boton('Cerrar sesión de administrador',cerrarSesion,'ancho lleno'))}
 else if(!verIngreso)a.append(boton('Administrador',()=>{verIngreso=true;pintar();$('clave').focus()},'ancho'));
 else{const [l,i]=campo('Clave de administrador','',60,'input');i.type='password';i.id='clave';i.autocomplete='off';
