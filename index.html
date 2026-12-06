@@ -28,7 +28,7 @@ button:disabled{opacity:.5}
 .ancho{width:100%;margin-top:10px}
 .peligro{color:var(--danger);border-color:var(--danger)}
 .menu button{width:100%;min-height:86px;margin-bottom:14px;font:700 1.35rem Georgia,serif;box-shadow:0 3px 12px #0001}
-input,textarea{font:inherit;width:100%;padding:12px;margin-top:6px;border-radius:12px;border:2px solid var(--soft);background:var(--card);color:var(--fg)}
+input,textarea,select{font:inherit;width:100%;padding:12px;margin-top:6px;border-radius:12px;border:2px solid var(--soft);background:var(--card);color:var(--fg)}
 input[type=checkbox]{width:28px;height:28px;margin:0 10px 0 0;vertical-align:middle}
 :focus-visible{outline:4px solid #d99a00;outline-offset:2px}
 label{display:block;font-weight:600;margin-top:8px}
@@ -173,19 +173,32 @@ p.append(el('p','',fallo?'No se pudo cargar. Revise su internet.':!cargado?'Carg
 lista.forEach(([id,n])=>p.append(tarjeta(id,n)))}
 function formPublicar(tipo){
 const c=el('div','caja'),estado=el('p');estado.setAttribute('role','status');
-if(!registrado()){c.append(el('p','',yo?'Su solicitud está esperando el permiso del administrador. Mientras tanto puede leer todo.':'Para publicar, primero registre su nombre.'));
+if(!token&&!registrado()){c.append(el('p','',yo?'Su solicitud está esperando el permiso del administrador. Mientras tanto puede leer todo.':'Para publicar, primero registre su nombre.'));
 if(!yo)c.append(boton('Registrar mi nombre',()=>ir('registro'),'lleno ancho'));return c}
 const b=borradores[tipo]||(borradores[tipo]={texto:''});
+// el administrador puede elegir en nombre de quién escribe
+let quien=null,lq=null;
+if(token){lq=el('label','','¿En nombre de quién?');quien=el('select');quien.id='quien';
+const opcion=(v,t)=>{const o=el('option','',t);o.value=v;quien.append(o)};
+if(registrado())opcion(yo.uid,'Mi nombre ('+miNombre()+')');else opcion('','Elija un hermano o hermana');
+ordenados().forEach(([uid,u])=>{if(!registrado()||uid!==yo.uid)opcion(uid,u.nombre)});
+if(b.quien&&nombres[b.quien])quien.value=b.quien;
+quien.onchange=()=>b.quien=quien.value;lq.append(quien)}
 const [l2,texto]=campo(tipo==='pedido'?'¿Por qué quiere que oremos?':'¿Por qué quiere dar gracias a Dios?',b.texto,400);
 texto.id='texto';texto.oninput=()=>b.texto=texto.value;
 const ok=boton(tipo==='pedido'?'Publicar mi pedido':'Publicar mi agradecimiento',async()=>{
 const t=texto.value.trim();if(!t)return estado.textContent='Escriba su mensaje.';
+const autor=quien?quien.value:yo.uid;if(!autor)return estado.textContent='Elija en nombre de quién escribe.';
+const nombre=quien&&nombres[autor]?nombres[autor].nombre:miNombre();
+// nota solo cuando el administrador escribe en nombre de otra persona
+const nota=quien&&!(registrado()&&autor===yo.uid)?'\n(anotado por el administrador)':'';
+if(t.length+nota.length>400)return estado.textContent='El mensaje es muy largo. Acórtelo un poco.';
 ok.disabled=true;estado.textContent='Enviando…';
 const id='n'+Date.now()+azar().slice(0,8);
-try{await cambiar({['publico/'+id]:{tipo,autor:yo.uid,nombre:miNombre(),texto:t,hora:{'.sv':'timestamp'}}});
-borradores[tipo]=null;await listo('Publicado.')}
-catch(e){ok.disabled=false;estado.textContent='No se pudo enviar. Intente otra vez.'}},'lleno ancho');
-c.append(el('p','','Publica como: '+miNombre()),l2,ok,estado);return c}
+try{await cambiar({['publico/'+id]:{tipo,autor,nombre,texto:t+nota,hora:{'.sv':'timestamp'}}});
+borradores[tipo]=null;await listo(quien?'Publicado a nombre de '+nombre+'.':'Publicado.')}
+catch(e){ok.disabled=false;if(token)falla(e,estado);else estado.textContent='No se pudo enviar. Intente otra vez.'}},'lleno ancho');
+c.append(lq||el('p','','Publica como: '+miNombre()),l2,ok,estado);return c}
 function abrir(id,modo){abierta={id,modo};confirmar=null;eligiendo=false;mensaje='';pintar()}
 function cerrar(){abierta=null;confirmar=null;pintar()}
 async function listo(t){abierta=null;confirmar=null;eligiendo=false;elegidos.clear();mensaje=t;await actualizar();pintar();scrollTo(0,0)}
@@ -340,10 +353,12 @@ if(l.length){nf=nf%l.length;p.append(el('div','grande',l[nf]),boton('Siguiente f
 if(token)listaAdmin(p,'frases','frase')}
 
 /* ---- documento para leer o imprimir (solo administrador) ---- */
-let cuales='gracias';
+const cuales=new Set();
+const elegidosDoc=()=>Object.keys(DOCS).filter(k=>cuales.has(k));
+const tituloDoc=()=>elegidosDoc().map(k=>DOCS[k][0]).join(', ');
 const DOCS={gracias:['Agradecimientos',n=>n.tipo==='gracias'],pedidos:['Pedidos',n=>n.tipo==='pedido'],respuestas:['Respuestas de Dios',n=>n.tipo==='pedido'&&n.respuesta]};
 function crearDocumento(){
-const d=el('div'),[titulo,sirve]=DOCS[cuales];
+const d=el('div'),titulo=tituloDoc(),sirve=n=>elegidosDoc().some(k=>DOCS[k][1](n));
 const lista=Object.values(datos).filter(sirve).sort((a,b)=>a.hora-b.hora);
 d.append(el('h1','',titulo),el('p','','Oremos Juntos · '+fecha(Date.now())+' · Total: '+lista.length));
 lista.forEach(n=>{const x=el('div','entrada');
@@ -353,12 +368,15 @@ return d}
 function pantallaDocumento(p){
 if(!token)return p.append(el('p','','Entre como administrador en Ajustes.'));
 const op=el('div','opciones');
-Object.entries(DOCS).forEach(([k,[t]])=>{const b=boton(t,()=>{cuales=k;pintar()});b.setAttribute('aria-pressed',cuales===k);op.append(b)});
+op.style.flexDirection='column';
+Object.entries(DOCS).forEach(([k,[t]])=>{const m=cuales.has(k),b=boton((m?'☑ ':'☐ ')+t,()=>{m?cuales.delete(k):cuales.add(k);const y=scrollY;pintar();scrollTo(0,y)});b.setAttribute('aria-pressed',m);op.append(b)});
+p.append(el('p','','Marque una, dos o las tres.'));
+if(!cuales.size)return p.append(op,el('p','','Marque al menos una para ver el documento.'));
 const doc=crearDocumento();doc.id='documento';doc.className='caja';
 p.append(op,boton('Imprimir o guardar en PDF',()=>{$('imprimir').replaceChildren(...crearDocumento().childNodes);window.print()},'ancho lleno'),
 boton('Descargar para Word',()=>{
 const html='<html><head><meta charset="utf-8"><style>body{font-family:Georgia,serif;font-size:14pt}p{white-space:pre-wrap}</style></head><body>'+crearDocumento().innerHTML+'</body></html>';
-const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff',html],{type:'application/msword'}));a.download=DOCS[cuales][0]+'.doc';document.body.append(a);a.click();a.remove()},'ancho'),
+const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff',html],{type:'application/msword'}));a.download=tituloDoc().replace(/,/g,' -')+'.doc';document.body.append(a);a.click();a.remove()},'ancho'),
 el('p'),doc)}
 
 /* ---- ajustes y administrador ---- */
@@ -388,7 +406,7 @@ $('salir').onclick=cerrarSesion;
 /* ---- actualización y avisos ---- */
 let relojAviso;
 function avisar(t){$('aviso').textContent=t;$('aviso').hidden=false;if(navigator.vibrate)navigator.vibrate(200);clearTimeout(relojAviso);relojAviso=setTimeout(()=>$('aviso').hidden=true,8000)}
-const escribiendo=()=>document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);
+const escribiendo=()=>document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
 let antes='', revisado=0;
 async function revisarMiRegistro(){
 if(!yo||(yo.estado==='ok'&&Date.now()-revisado<30000))return;
