@@ -93,6 +93,7 @@ oscuro.addEventListener('change',pintarTema);pintarTema();
 
 /* ---- datos ---- */
 let datos={}, contenido={}, token='', vista='menu', abierta=null, eligiendo=false, elegidos=new Set(), confirmar=null, conocidos=null, mensaje='', cargado=false, fallo=false;
+let anterior=leer('anterior',null), papelera=null;
 let yo=leer('yo',null), nombres={}, pendientes={}, paso='', elegido=null, solicitudes=null;
 let vistos=leer('vistos',null);if(!vistos){vistos={pedido:Date.now(),gracias:Date.now()};poner('vistos',vistos)}
 const registrado=()=>!!(yo&&yo.estado==='ok');
@@ -104,7 +105,7 @@ const nuevos=t=>Object.values(datos).filter(n=>n.tipo===t&&!n.archivado&&!esMio(
 const borradores={};
 const azar=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
 async function pedir(ruta,metodo,cuerpo){
-const r=await fetch(BASE+'/muro'+ruta+'.json'+(token&&(metodo||ruta==='/solicitudes')?'?auth='+token:''),{method:metodo||'GET',cache:'no-store',body:cuerpo===undefined?undefined:JSON.stringify(cuerpo)});
+const r=await fetch(BASE+'/muro'+ruta+'.json'+(token&&(metodo||ruta==='/solicitudes'||ruta==='/papelera')?'?auth='+token:''),{method:metodo||'GET',cache:'no-store',body:cuerpo===undefined?undefined:JSON.stringify(cuerpo)});
 if(!r.ok){const e=new Error(r.status);e.codigo=r.status;throw e}return r.json()}
 async function cuenta(accion,cuerpo){
 const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+accion+'?key='+CLAVE_API,{method:'POST',headers:{'Content-Type':'application/json','X-Firebase-Locale':'es'},body:JSON.stringify(cuerpo)});
@@ -130,7 +131,7 @@ vista=location.hash.slice(1)||'menu';paso='';elegido=null;abierta=null;confirmar
 addEventListener('hashchange',mostrarVista);
 $('abrirAjustes').onclick=()=>ir('ajustes');
 
-const TITULOS={pedidos:'Pedidos',agradecimientos:'Agradecimientos',promesas:'Promesas',frases:'Frases',ajustes:'Ajustes',archivo:'Respuestas de Dios (archivo)',mios:'Mis escritos',registro:'Mi nombre',usuarios:'Usuarios y permisos',documento:'Documento para imprimir'};
+const TITULOS={pedidos:'Pedidos',agradecimientos:'Agradecimientos',promesas:'Promesas',frases:'Frases',ajustes:'Ajustes',archivo:'Respuestas de Dios (archivo)',mios:'Mis escritos',registro:'Mi nombre',papelera:'Papelera',usuarios:'Usuarios y permisos',documento:'Documento para imprimir'};
 function pintar(){
 $('barraAdmin').hidden=!token;
 const p=$('pantalla');p.replaceChildren();
@@ -148,7 +149,7 @@ const visto={pedidos:'pedido',agradecimientos:'gracias'}[vista];
 if(visto&&cargado){vistos[visto]=Date.now();poner('vistos',vistos)}
 p.append(vista==='archivo'?boton('← Volver a Agradecimientos',()=>ir('agradecimientos'),'ancho'):boton('← Volver al menú',()=>ir('menu'),'ancho'),el('h2','',TITULOS[vista]));
 if(mensaje){const m=el('p','respuesta',mensaje);m.setAttribute('role','status');p.append(m)}
-({documento:pantallaDocumento,registro:pantallaRegistro,usuarios:pantallaUsuarios,pedidos:muro,agradecimientos:muro,archivo:muro,mios:muro,promesas:pantallaPromesas,frases:pantallaFrases,ajustes:pantallaAjustes})[vista](p)}
+({papelera:pantallaPapelera,documento:pantallaDocumento,registro:pantallaRegistro,usuarios:pantallaUsuarios,pedidos:muro,agradecimientos:muro,archivo:muro,mios:muro,promesas:pantallaPromesas,frases:pantallaFrases,ajustes:pantallaAjustes})[vista](p)}
 
 /* ---- muros ---- */
 const fecha=h=>new Date(h).toLocaleDateString('es-CL',{day:'numeric',month:'long',year:'numeric'});
@@ -202,6 +203,8 @@ c.append(lq||el('p','','Publica como: '+miNombre()),l2,ok,estado);return c}
 function abrir(id,modo){abierta={id,modo};confirmar=null;eligiendo=false;mensaje='';pintar()}
 function cerrar(){abierta=null;confirmar=null;pintar()}
 async function listo(t){abierta=null;confirmar=null;eligiendo=false;elegidos.clear();mensaje=t;await actualizar();pintar();scrollTo(0,0)}
+// borrar no elimina: el mensaje pasa a la papelera, que solo ve el administrador
+function aPapelera(ids){const c={};ids.forEach(i=>{if(!datos[i])return;c['papelera/'+i]={...datos[i],borrado:{'.sv':'timestamp'}};c['publico/'+i]=null});return c}
 async function cambiar(cambios){
 const permiso={hora:{'.sv':'timestamp'}};if(!token){permiso.id=yo.uid;permiso.llave=yo.llave}
 await pedir('','PATCH',token?cambios:{permiso,...cambios})}
@@ -214,9 +217,9 @@ const ok=boton(si,async()=>{ok.disabled=true;try{await accion()}catch(e){ok.disa
 a.append(ok,boton('Cancelar',cerrar));c.append(a,error);return c}
 function barraBorrar(lista){
 const c=el('div','caja'),posibles=lista.filter(([,n])=>borrableEnGrupo(n)).map(([id])=>id);
-const borrar=ids=>async()=>{const cambios={};ids.forEach(i=>cambios['publico/'+i]=null);await cambiar(cambios);await listo('Borrado.')};
+const borrar=ids=>async()=>{await cambiar(aPapelera(ids));await listo('Borrado. Quedó en la papelera.')};
 const nombre=vista==='archivo'?'todo el archivo':'todo el muro';
-if(confirmar==='todo')c.append(confirmacion('¿Borrar '+nombre+'? Son '+posibles.length+'. No se puede deshacer.','Sí, borrar '+nombre,borrar(posibles)));
+if(confirmar==='todo')c.append(confirmacion('¿Borrar '+nombre+'? Son '+posibles.length+'. Quedarán en la papelera.','Sí, borrar '+nombre,borrar(posibles)));
 else if(confirmar==='elegidos')c.append(confirmacion('¿Borrar los '+elegidos.size+' seleccionados?','Sí, borrar',borrar([...elegidos].filter(i=>datos[i]))));
 else if(eligiendo){const b=boton('Borrar seleccionados ('+elegidos.size+')',()=>{confirmar='elegidos';pintar()},'ancho peligro');b.disabled=!elegidos.size;
 c.append(el('p','','Marque los que quiere borrar.'),b,boton('Cancelar selección',()=>{eligiendo=false;elegidos.clear();pintar()},'ancho'))}
@@ -244,7 +247,7 @@ a.append(boton('Editar',()=>abrir(id,'texto')),boton('Borrar',()=>abrir(id,'borr
 c.append(a);return c}
 function formTarjeta(id,n){
 const modo=abierta.modo;
-if(modo==='borrar')return confirmacion('¿Seguro que quiere borrarlo?','Sí, borrar',async()=>{await cambiar({['publico/'+id]:null});await listo('Borrado.')});
+if(modo==='borrar')return confirmacion('¿Seguro que quiere borrarlo?','Sí, borrar',async()=>{await cambiar(aPapelera([id]));await listo(token?'Borrado. Quedó en la papelera.':'Borrado.')});
 const f=el('div'),error=el('p'),a=el('div','acciones');
 const [l,t]=campo(modo==='texto'?'Corrija el mensaje':'Escriba su agradecimiento a Dios',modo==='texto'?n.texto:n.respuesta,400);
 f.append(l);
@@ -257,6 +260,10 @@ a.append(ok,boton('Cancelar',cerrar));f.append(a,error);return f}
 const ordenados=()=>Object.entries(nombres).sort((a,b)=>a[1].nombre.localeCompare(b[1].nombre,'es'));
 const ocupado=(k,uid)=>Object.entries(nombres).some(([i,u])=>i!==uid&&u.key===k);
 function irPaso(x){paso=x;elegido=null;confirmar=null;mensaje='';pintar();scrollTo(0,0)}
+async function volverAnterior(){
+try{await pedir('/prueba/'+anterior.uid,'PUT',anterior.llave);guardarYo({...anterior,estado:'ok'});anterior=null;poner('anterior',null);await listo('Volvió a su usuario.')}
+catch(e){if(e.codigo===401||e.codigo===403){anterior=null;poner('anterior',null);mensaje='No se pudo volver: otro celular ya usa ese nombre o el administrador lo cambió. Elija su nombre en la lista y pida permiso.'}
+else mensaje='No se pudo comprobar. Revise su internet e intente otra vez.';pintar()}}
 function pantallaRegistro(p){
 const c=el('div','caja'),estado=el('p');estado.setAttribute('role','status');p.append(c);
 if(registrado())return c.append(el('p','','Este celular está registrado como: '+miNombre()),el('p','','Si su nombre está mal escrito, pida al administrador que lo corrija.'));
@@ -278,12 +285,40 @@ const ok=boton('Sí, pedir permiso',async()=>{const llave=azar();ok.disabled=tru
 try{await pedir('','PATCH',{['pendientes/'+uid]:{'.sv':'timestamp'},['solicitudes/'+uid]:llave});
 guardarYo({uid,llave,nombre,estado:'espera'});pendientes[uid]=Date.now();await listo('Solicitud enviada. Avise al administrador.')}
 catch(e){ok.disabled=false;estado.textContent='No se pudo enviar. Quizás ya hay una solicitud para ese nombre; avise al administrador.'}},'lleno ancho');
-return c.append(el('p','','¿Usted es «'+nombre+'»?'),ok,boton('No, volver a la lista',()=>irPaso('lista'),'ancho'),estado)}
-c.append(el('p','',ordenados().length?'Toque su nombre:':'Todavía no hay nombres.'));
-ordenados().forEach(([uid,u])=>c.append(boton(u.nombre,()=>{elegido=uid;confirmar='nombre';pintar()},'ancho')));
+ok.textContent='Sí, soy «'+nombre+'»: pedir permiso';
+return c.append(el('p','','Atención: este no es su usuario actual en este celular. Si continúa, el administrador recibirá una solicitud para que usted entre como «'+nombre+'».'),el('p','','¿Es usted realmente «'+nombre+'»?'),ok,boton('No, volver a la lista',()=>irPaso('lista'),'ancho'),estado)}
+const lista=ordenados().filter(([uid])=>!anterior||uid!==anterior.uid);
+c.append(el('p','',lista.length?'Toque su nombre:':'Todavía no hay nombres.'));
+lista.forEach(([uid,u])=>c.append(boton(u.nombre,()=>{elegido=uid;confirmar='nombre';pintar()},'ancho')));
 return c.append(boton('Cancelar',()=>irPaso(''),'ancho lleno'))}
+if(anterior)c.append(el('p','','Su usuario anterior en este celular: «'+(nombres[anterior.uid]?nombres[anterior.uid].nombre:anterior.nombre)+'».'),boton('Volver a mi usuario',volverAnterior,'ancho lleno'));
 c.append(el('p','','Bienvenido. Elija una opción:'),boton('Soy nuevo',()=>irPaso('nuevo'),'ancho lleno'),
 boton('Ya estoy en la lista (cambié de celular)',()=>irPaso('lista'),'ancho'),boton('Solo mirar por ahora',()=>ir('menu'),'ancho'))}
+
+/* ---- papelera (solo administrador) ---- */
+function pantallaPapelera(p){
+if(!token)return p.append(el('p','','Entre como administrador en Ajustes.'));
+if(!papelera)return p.append(el('p','','Cargando…'));
+const lista=Object.entries(papelera).sort((a,b)=>(b[1].borrado||0)-(a[1].borrado||0));
+const sel=[...elegidos].filter(i=>papelera[i]);
+if(!lista.length)return p.append(el('p','','La papelera está vacía.'));
+p.append(el('p','','Mensajes borrados: '+lista.length+'. Solo usted los ve. Marque los que quiere restaurar o borrar para siempre.'));
+const c=el('div','caja'),err=el('p');
+const nulos=ids=>{const x={};ids.forEach(i=>x['papelera/'+i]=null);return x};
+if(confirmar==='perm')c.append(confirmacion('¿Borrar para siempre los '+sel.length+' seleccionados? No se puede deshacer.','Sí, borrar para siempre',async()=>{await cambiar(nulos(sel));await listo('Borrado para siempre.')}));
+else if(confirmar==='vaciar')c.append(confirmacion('¿Vaciar la papelera? Se borrarán para siempre los '+lista.length+' mensajes. No se puede deshacer.','Sí, vaciar la papelera',async()=>{await cambiar(nulos(lista.map(([i])=>i)));await listo('Papelera vacía.')}));
+else{
+const rest=boton('Restaurar seleccionados ('+sel.length+')',async()=>{rest.disabled=true;const x={};
+sel.forEach(i=>{const {borrado,...n}=papelera[i];if(n.autor&&nombres[n.autor])n.nombre=nombres[n.autor].nombre;x['publico/'+i]=n;x['papelera/'+i]=null});
+try{await cambiar(x);await listo('Restaurado: '+sel.length+'.')}catch(e){rest.disabled=false;falla(e,err)}},'lleno ancho');rest.disabled=!sel.length;
+const perm=boton('Borrar para siempre los seleccionados ('+sel.length+')',()=>{confirmar='perm';pintar()},'ancho peligro');perm.disabled=!sel.length;
+c.append(rest,perm,boton('Vaciar la papelera',()=>{confirmar='vaciar';pintar()},'ancho peligro'),err)}
+p.append(c);
+lista.forEach(([id,n])=>{const t=el('article','caja'),l=el('label','',''),i=el('input');i.type='checkbox';i.checked=elegidos.has(id);
+i.onchange=()=>{i.checked?elegidos.add(id):elegidos.delete(id);confirmar=null;const y=scrollY;pintar();scrollTo(0,y)};l.append(i,'Marcar');t.append(l);
+const q=el('div','quien'),nom=el('div','',n.nombre);nom.append(el('small','',(n.tipo==='pedido'?'Pedido':'Agradecimiento')+' · escrito el '+fecha(n.hora)+(n.borrado?' · borrado el '+fecha(n.borrado):'')));
+q.append(el('span','inicial',(n.nombre||'?').trim().charAt(0).toUpperCase()),nom);t.append(q,el('p','',n.texto));
+if(n.respuesta)t.append(el('p','respuesta','Dios respondió: '+n.respuesta));p.append(t)})}
 
 /* ---- usuarios (solo administrador) ---- */
 function pantallaUsuarios(p){
@@ -386,12 +421,16 @@ const c=el('div','caja'),op=el('div','opciones');
 c.append(el('p','','Colores'));
 ['sistema','claro','oscuro'].forEach(t=>{const b=boton(t[0].toUpperCase()+t.slice(1),()=>{tema=t;poner('tema',t);pintarTema();pintar()});b.setAttribute('aria-pressed',tema===t);op.append(b)});
 c.append(op);p.append(c);
+if(registrado()){const u=el('div','caja');
+if(abierta&&abierta.modo==='salir')u.append(confirmacion('¿Salir del usuario «'+miNombre()+'»? Sus escritos se conservan. En este celular podrá volver a su usuario sin pedir permiso.','Sí, salir de mi usuario',async()=>{anterior=yo;poner('anterior',yo);guardarYo(null);abierta=null;ir('registro')}));
+else u.append(el('p','','Usuario: '+miNombre()),boton('Salir de mi usuario',()=>abrir(null,'salir'),'ancho'));
+p.append(u)}
 const a=el('div','caja'),estado=el('p');estado.setAttribute('role','status');
 const correo=async()=>{estado.textContent='Enviando…';
 try{await cuenta('sendOobCode',{requestType:'PASSWORD_RESET',email:CORREO});estado.textContent='Enviamos un enlace a '+CORREO+'. Ábralo para crear la clave nueva. Revise también el correo no deseado.'}
 catch(e){estado.textContent='No se pudo enviar el correo. Intente más tarde.'}};
 if(token){const marca=leer('celularAdmin',false);
-a.append(el('p','','La sesión de administrador está abierta. Vuelva al menú para editar o borrar.'),boton('Usuarios y permisos',()=>ir('usuarios'),'ancho lleno'),boton('Documento para imprimir',()=>ir('documento'),'ancho lleno'),
+a.append(el('p','','La sesión de administrador está abierta. Vuelva al menú para editar o borrar.'),boton('Usuarios y permisos',()=>ir('usuarios'),'ancho lleno'),boton('Documento para imprimir',()=>ir('documento'),'ancho lleno'),boton('Papelera',()=>ir('papelera'),'ancho lleno'),
 boton(marca?'Quitar: este es el celular del administrador':'Marcar como celular del administrador',()=>{poner('celularAdmin',!marca);mensaje=marca?'Marca quitada.':'Este celular le avisará de las solicitudes de permiso.';pintar()},'ancho'),boton('Cambiar clave (por correo)',correo,'ancho'),boton('Cerrar sesión de administrador',cerrarSesion,'ancho lleno'))}
 else if(!verIngreso)a.append(boton('Administrador',()=>{verIngreso=true;pintar();$('clave').focus()},'ancho'));
 else{const [l,i]=campo('Clave de administrador','',60,'input');i.type='password';i.id='clave';i.autocomplete='off';
@@ -400,7 +439,7 @@ try{const r=await cuenta('signInWithPassword',{email:CORREO,password:i.value,ret
 catch(e){entrar.disabled=false;estado.textContent=/INVALID_LOGIN|INVALID_PASSWORD/.test(e.message)?'Clave incorrecta.':'No se pudo entrar. Revise su internet o la configuración.'}},'ancho lleno');
 a.append(l,entrar,boton('Olvidé mi clave',correo,'ancho'),boton('Cancelar',()=>{verIngreso=false;pintar()},'ancho'))}
 a.append(estado);p.append(a)}
-function cerrarSesion(){token='';solicitudes=null;abierta=null;confirmar=null;eligiendo=false;elegidos.clear();mensaje='Sesión de administrador cerrada.';pintar();scrollTo(0,0)}
+function cerrarSesion(){token='';papelera=null;solicitudes=null;abierta=null;confirmar=null;eligiendo=false;elegidos.clear();mensaje='Sesión de administrador cerrada.';pintar();scrollTo(0,0)}
 $('salir').onclick=cerrarSesion;
 
 /* ---- actualización y avisos ---- */
@@ -426,9 +465,9 @@ const pidieron=Object.keys(pe||{}).filter(u=>!(u in pendientes));
 conocidos=new Set(Object.keys(d));datos=d;contenido=c||{};nombres=n||{};pendientes=pe||{};cargado=true;fallo=false;
 if(llegaron.length){const x=d[llegaron[llegaron.length-1]];avisar(x.nombre+(x.tipo==='pedido'?' pide oración':' quiere dar gracias')+(llegaron.length>1?' (y '+(llegaron.length-1)+' más)':''))}
 if(!primera&&pidieron.length&&leer('celularAdmin',false))avisar('Hay una solicitud de permiso.');
-if(token){try{solicitudes=await pedir('/solicitudes')||{}}catch(e){}}
+if(token){try{solicitudes=await pedir('/solicitudes')||{}}catch(e){}try{papelera=await pedir('/papelera')||{}}catch(e){}}
 await revisarMiRegistro();
-const ahora=JSON.stringify([d,c,n,pe,solicitudes,yo]);
+const ahora=JSON.stringify([d,c,n,pe,solicitudes,papelera,yo]);
 // no redibuja mientras alguien escribe o confirma algo
 if(ahora!==antes&&!abierta&&!confirmar&&!escribiendo()&&paso!=='nuevo'&&vista!=='ajustes'){antes=ahora;const y=scrollY;pintar();scrollTo(0,y)}}
 
