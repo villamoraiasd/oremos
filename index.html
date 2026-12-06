@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Oremos">
 <meta name="theme-color" content="#14355c">
 <style>
-:root{--bg:#f4f1ec;--card:#fff;--fg:#17263d;--muted:#55637a;--acc:#1d4e89;--on:#fff;--soft:#e4ecf6;--gold:#f4c869;--ok:#dff0d8;--danger:#a8261b;--size:19px;color-scheme:light}
-:root[data-tema=oscuro]{--bg:#0e1726;--card:#192539;--fg:#eef2f8;--muted:#b3bfd3;--acc:#8fbcf5;--on:#0e1726;--soft:#2a3b59;--ok:#1e3a2a;--danger:#ff9a8f;color-scheme:dark}
+:root{--bg:#f4f1ec;--card:#fff;--fg:#17263d;--muted:#55637a;--acc:#1d4e89;--on:#fff;--soft:#e4ecf6;--gold:#f4c869;--ok:#dff0d8;--danger:#a8261b;--c1:#1d4e89;--c2:#d99a00;--c3:#2f8a4f;--size:19px;color-scheme:light}
+:root[data-tema=oscuro]{--bg:#0e1726;--card:#192539;--fg:#eef2f8;--muted:#b3bfd3;--acc:#8fbcf5;--on:#0e1726;--soft:#2a3b59;--ok:#1e3a2a;--danger:#ff9a8f;--c1:#8fbcf5;--c2:#f4c869;--c3:#6fcf8f;color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{font-size:var(--size)}
 body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.5 system-ui,sans-serif}
@@ -47,6 +47,19 @@ small{display:block;color:var(--muted);font-weight:400;font-size:.8rem}
 #barraAdmin{background:var(--gold);color:#17263d;border-radius:14px;padding:10px;margin-bottom:10px;font-weight:700;text-align:center}
 #barraAdmin button{width:100%;margin-top:6px;background:#17263d;color:#fff;border-color:#17263d}
 #aviso{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:32rem;margin:auto;background:var(--gold);color:#17263d;border-radius:14px;padding:14px;font-weight:700;box-shadow:0 4px 16px #0004}
+.cifras{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.cifra{background:var(--soft);border-radius:14px;padding:12px 8px;text-align:center}
+.cifra b{display:block;font:700 2rem Georgia,serif;line-height:1.2}
+.leyenda{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0}
+.leyenda span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px;background:var(--k)}
+.grafico{width:100%;height:auto;display:block}.grafico text{fill:var(--muted);font:10px system-ui,sans-serif}
+.grafico line{stroke:var(--soft);stroke-width:1}
+.hbar{display:grid;grid-template-columns:7.5rem 1fr 2.2rem;gap:8px;align-items:center;margin:6px 0}
+.hbar i{display:block;height:16px;border-radius:5px;background:var(--c1);min-width:2px}
+.hbar span:last-child{text-align:right;font-weight:700}
+.caja h3{font:700 1.1rem Georgia,serif;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{padding:4px;text-align:right;border-bottom:1px solid var(--soft)}th:first-child,td:first-child{text-align:left}
+details{margin-top:8px}summary{font-weight:600;min-height:44px;display:flex;align-items:center}
 #documento h1{font-size:1.3rem}#documento h3{font-size:1rem;margin:18px 0 0}
 #imprimir{display:none}
 @media print{
@@ -101,7 +114,10 @@ const esMio=n=>registrado()&&n.autor===yo.uid;
 const miNombre=()=>yo&&nombres[yo.uid]?nombres[yo.uid].nombre:(yo&&yo.nombre)||'';
 function guardarYo(v){yo=v;poner('yo',v)}
 const clavar=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[.#$\[\]\/\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim();
-const nuevos=t=>Object.values(datos).filter(n=>n.tipo===t&&!n.archivado&&!esMio(n)&&n.hora>vistos[t]).length;
+const DIEZ=10*864e5;
+// archivado a mano, o por pasar 10 días (agradecimientos: desde que se escriben; pedidos: desde que se respondieron)
+const estaArchivado=n=>n.archivado===true||(n.tipo==='gracias'?(n.desde||n.hora)+DIEZ<Date.now():!!(n.respuesta&&n.desde&&n.desde+DIEZ<Date.now()));
+const nuevos=t=>Object.values(datos).filter(n=>n.tipo===t&&!estaArchivado(n)&&!(t==='pedido'&&n.respuesta)&&!esMio(n)&&n.hora>vistos[t]).length;
 const borradores={};
 const azar=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
 async function pedir(ruta,metodo,cuerpo){
@@ -131,7 +147,7 @@ vista=location.hash.slice(1)||'menu';paso='';elegido=null;abierta=null;confirmar
 addEventListener('hashchange',mostrarVista);
 $('abrirAjustes').onclick=()=>ir('ajustes');
 
-const TITULOS={pedidos:'Pedidos',agradecimientos:'Agradecimientos',promesas:'Promesas',frases:'Frases',ajustes:'Ajustes',archivo:'Respuestas de Dios (archivo)',mios:'Mis escritos',registro:'Mi nombre',papelera:'Papelera',usuarios:'Usuarios y permisos',documento:'Documento para imprimir'};
+const TITULOS={pedidos:'Pedidos',agradecimientos:'Agradecimientos',promesas:'Promesas',frases:'Frases',ajustes:'Ajustes',archivo:'Archivo de agradecimientos',mios:'Mis escritos',registro:'Mi nombre',papelera:'Papelera',estadisticas:'Estadísticas de oración',usuarios:'Usuarios y permisos',documento:'Documento para imprimir'};
 function pintar(){
 $('barraAdmin').hidden=!token;
 const p=$('pantalla');p.replaceChildren();
@@ -149,21 +165,20 @@ const visto={pedidos:'pedido',agradecimientos:'gracias'}[vista];
 if(visto&&cargado){vistos[visto]=Date.now();poner('vistos',vistos)}
 p.append(vista==='archivo'?boton('← Volver a Agradecimientos',()=>ir('agradecimientos'),'ancho'):boton('← Volver al menú',()=>ir('menu'),'ancho'),el('h2','',TITULOS[vista]));
 if(mensaje){const m=el('p','respuesta',mensaje);m.setAttribute('role','status');p.append(m)}
-({papelera:pantallaPapelera,documento:pantallaDocumento,registro:pantallaRegistro,usuarios:pantallaUsuarios,pedidos:muro,agradecimientos:muro,archivo:muro,mios:muro,promesas:pantallaPromesas,frases:pantallaFrases,ajustes:pantallaAjustes})[vista](p)}
+({estadisticas:pantallaEstadisticas,papelera:pantallaPapelera,documento:pantallaDocumento,registro:pantallaRegistro,usuarios:pantallaUsuarios,pedidos:muro,agradecimientos:muro,archivo:muro,mios:muro,promesas:pantallaPromesas,frases:pantallaFrases,ajustes:pantallaAjustes})[vista](p)}
 
 /* ---- muros ---- */
 const fecha=h=>new Date(h).toLocaleDateString('es-CL',{day:'numeric',month:'long',year:'numeric'});
 let seccion='pedido';
 function delMuro(){return Object.entries(datos).filter(([id,n])=>
 vista==='mios'?esMio(n)&&n.tipo===seccion:
-vista==='archivo'?n.archivado:!n.archivado&&(vista==='pedidos'?n.tipo==='pedido':n.tipo==='gracias'||n.respuesta)).sort((a,b)=>b[1].hora-a[1].hora)}
-// en Agradecimientos no se borran en grupo los pedidos respondidos: eso se hace desde Pedidos
-const borrableEnGrupo=n=>vista!=='agradecimientos'||n.tipo==='gracias';
+vista==='archivo'?estaArchivado(n):!estaArchivado(n)&&(vista==='pedidos'?(n.tipo==='pedido'&&!n.respuesta):(n.tipo==='gracias'||n.respuesta))).sort((a,b)=>b[1].hora-a[1].hora)}
+const borrableEnGrupo=()=>true;
 function muro(p){
 if(vista==='agradecimientos'){
 if(abierta&&abierta.modo==='preguntas'){p.append(formContenido('Preguntas para reflexionar',valor('preguntas'),async v=>guardarContenido('preguntas',v||false)))}
 else{if(valor('preguntas'))p.append(el('div','grande',valor('preguntas')));if(token)p.append(boton('Editar preguntas',()=>abrir(null,'preguntas'),'ancho'))}
-p.append(boton('Respuestas de Dios (archivo)',()=>ir('archivo'),'ancho lleno'),el('p'))}
+p.append(boton('Archivo de agradecimientos',()=>ir('archivo'),'ancho lleno'),el('p'))}
 if(vista==='mios'){const op=el('div','opciones');
 [['pedido','Mis pedidos'],['gracias','Mis agradecimientos']].forEach(([t,nombre])=>{const b=boton(nombre,()=>{seccion=t;abierta=null;confirmar=null;mensaje='';pintar()});b.setAttribute('aria-pressed',seccion===t);op.append(b)});
 p.append(op,el('p','',registrado()?'Aquí aparece lo que usted ha escrito.':'Registre su nombre para ver lo que ha escrito.'))}
@@ -225,7 +240,7 @@ else if(eligiendo){const b=boton('Borrar seleccionados ('+elegidos.size+')',()=>
 c.append(el('p','','Marque los que quiere borrar.'),b,boton('Cancelar selección',()=>{eligiendo=false;elegidos.clear();pintar()},'ancho'))}
 else if(posibles.length){c.append(boton('Seleccionar para borrar',()=>{eligiendo=true;abierta=null;elegidos.clear();pintar()},'ancho'),
 boton('Borrar '+nombre,()=>{confirmar='todo';abierta=null;pintar()},'ancho peligro'))}
-else c.append(el('p','','Los pedidos respondidos se borran desde Pedidos.'));
+
 return c}
 function tarjeta(id,n){
 const c=el('article','caja'),q=el('div','quien'),nom=el('div','',n.nombre);
@@ -236,24 +251,39 @@ q.append(el('span','inicial',n.nombre.trim().charAt(0).toUpperCase()),nom);c.app
 if(n.respuesta)c.append(el('span','sello','RESPONDIDO'));
 c.append(el('p','',n.texto));
 if(n.respuesta)c.append(el('p','respuesta','Dios respondió: '+n.respuesta));
-if(eligiendo||!(token||esMio(n)))return c;
+const arch=estaArchivado(n);
+if(!arch){const fin=n.tipo==='gracias'?(n.desde||n.hora)+DIEZ:(n.respuesta&&n.desde?n.desde+DIEZ:0);
+if(fin)c.append(el('small','','Pasará al archivo el '+fecha(fin)))}
+if(eligiendo)return c;
+if(!token&&esMio(n)&&arch)return c.append(el('p','respuesta','Archivado: ya no se puede modificar.')),c;
+if(!(token||esMio(n)))return c;
 if(abierta&&abierta.id===id){c.append(formTarjeta(id,n));return c}
 const a=el('div','acciones');
 if(n.tipo==='pedido')a.append(boton(n.respuesta?'Editar respuesta':'Agradecer respuesta',()=>abrir(id,'respuesta'),n.respuesta?'':'lleno'));
-if(n.respuesta){const x=boton(n.archivado?'Sacar del archivo':'Archivar',async()=>{x.disabled=true;
-const nuevo={...n};if(n.archivado)delete nuevo.archivado;else nuevo.archivado=true;
-try{await cambiar({['publico/'+id]:nuevo});await listo(n.archivado?'Volvió a los muros.':'Guardado en el archivo.')}catch(e){x.disabled=false;falla(e,x)}});a.append(x)}
-a.append(boton('Editar',()=>abrir(id,'texto')),boton('Borrar',()=>abrir(id,'borrar'),'peligro'));
+if(token||!(n.tipo==='pedido'&&n.respuesta))a.append(boton(token&&n.tipo==='pedido'&&n.respuesta?'Editar pedido':'Editar',()=>abrir(id,'texto')));
+if(token||!(n.tipo==='pedido'&&n.respuesta))a.append(boton('Borrar',()=>abrir(id,'borrar'),'peligro'));
+if(token){const x=boton(arch?'Sacar del archivo':'Archivar',async()=>{x.disabled=true;
+const nuevo={...n};if(arch){delete nuevo.archivado;nuevo.desde={'.sv':'timestamp'}}else nuevo.archivado=true;
+try{await cambiar({['publico/'+id]:nuevo});await listo(arch?'Volvió a los muros. Tiene 10 días nuevos.':'Guardado en el archivo.')}catch(e){x.disabled=false;falla(e,x)}});a.append(x)}
 c.append(a);return c}
 function formTarjeta(id,n){
 const modo=abierta.modo;
 if(modo==='borrar')return confirmacion('¿Seguro que quiere borrarlo?','Sí, borrar',async()=>{await cambiar(aPapelera([id]));await listo(token?'Borrado. Quedó en la papelera.':'Borrado.')});
 const f=el('div'),error=el('p'),a=el('div','acciones');
-const [l,t]=campo(modo==='texto'?'Corrija el mensaje':'Escriba su agradecimiento a Dios',modo==='texto'?n.texto:n.respuesta,400);
+const primera=modo==='respuesta'&&!n.respuesta;
+const guardar=async v=>{const nuevo={...n};
+if(modo==='texto'){nuevo.texto=v;nuevo.editado=true}
+else{nuevo.respuesta=v;if(primera){nuevo.respondido={'.sv':'timestamp'};nuevo.desde={'.sv':'timestamp'}}}
+await cambiar({['publico/'+id]:nuevo});await listo('Guardado.')};
+if(primera&&abierta.aviso){
+f.append(el('div','grande','Antes de guardar\n\nSu pedido pasará a Agradecimientos y todos podrán ver cómo Dios respondió.\nSe quedará allí 10 días y podrá editarlo en ese tiempo.\nDespués pasará al Archivo de agradecimientos, donde ya no se podrá editar.'));
+const si=boton('Sí, guardar',async()=>{si.disabled=true;try{await guardar(abierta.valor)}catch(e){si.disabled=false;falla(e,error)}},'lleno');
+a.append(si,boton('Cancelar',()=>{abierta.aviso=false;pintar()}));f.append(a,error);return f}
+const [l,t]=campo(modo==='texto'?'Corrija el mensaje':'Escriba su agradecimiento a Dios',abierta.valor!==undefined?abierta.valor:(modo==='texto'?n.texto:n.respuesta),400);
 f.append(l);
-const ok=boton('Guardar',async()=>{const v=t.value.trim();if(!v)return error.textContent='Escriba algo primero.';
-const nuevo={...n};if(modo==='texto'){nuevo.texto=v;nuevo.editado=true}else nuevo.respuesta=v;
-ok.disabled=true;try{await cambiar({['publico/'+id]:nuevo});await listo('Guardado.')}catch(e){ok.disabled=false;falla(e,error)}},'lleno');
+const ok=boton(primera?'Guardar':'Guardar',async()=>{const v=t.value.trim();if(!v)return error.textContent='Escriba algo primero.';
+if(primera){abierta.valor=v;abierta.aviso=true;pintar();return}
+ok.disabled=true;try{await guardar(v)}catch(e){ok.disabled=false;falla(e,error)}},'lleno');
 a.append(ok,boton('Cancelar',cerrar));f.append(a,error);return f}
 
 /* ---- registro de nombres ---- */
@@ -294,6 +324,104 @@ return c.append(boton('Cancelar',()=>irPaso(''),'ancho lleno'))}
 if(anterior)c.append(el('p','','Su usuario anterior en este celular: «'+(nombres[anterior.uid]?nombres[anterior.uid].nombre:anterior.nombre)+'».'),boton('Volver a mi usuario',volverAnterior,'ancho lleno'));
 c.append(el('p','','Bienvenido. Elija una opción:'),boton('Soy nuevo',()=>irPaso('nuevo'),'ancho lleno'),
 boton('Ya estoy en la lista (cambié de celular)',()=>irPaso('lista'),'ancho'),boton('Solo mirar por ahora',()=>ir('menu'),'ancho'))}
+
+/* ---- estadísticas de oración (solo administrador) ---- */
+const DIA=864e5;
+const PERIODOS={semana:{t:'Última semana',dias:7,por:'dia'},cuatro:{t:'Últimas 4 semanas',dias:28,por:'semana'},tres:{t:'3 meses',dias:90,por:'semana'},anio:{t:'Año',dias:365,por:'mes'},todo:{t:'Todo',dias:0,por:'mes'}};
+let periodo='cuatro', verTodos=false;
+const inicioDia=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
+const inicioSemana=t=>{const d=new Date(inicioDia(t));d.setDate(d.getDate()-(d.getDay()+6)%7);return d.getTime()};
+const inicioMes=t=>{const d=new Date(t);return new Date(d.getFullYear(),d.getMonth(),1).getTime()};
+const inicioDe={dia:inicioDia,semana:inicioSemana,mes:inicioMes};
+function siguiente(t,por){const d=new Date(t);if(por==='dia')d.setDate(d.getDate()+1);else if(por==='semana')d.setDate(d.getDate()+7);else d.setMonth(d.getMonth()+1);return d.getTime()}
+const fm=x=>String(Math.round(x*10)/10).replace('.',',');
+const norm=t=>(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const TEMAS=[['Salud',/\b(salud|enferm|hospital|operacion|cirug|cancer|dolor|sanar|sanidad|medic|tratamiento|diagnos|recuper|clinica|dialisis|covid|embarazo|parto)/],
+['Familia',/\b(familia|famili|hijo|hija|esposo|esposa|matrimonio|mama|papa|madre|padre|abuel|nieto|nieta|separacion|divorcio|pareja)/],
+['Trabajo',/\b(trabajo|empleo|cesante|desempleo|jefe|negocio|laboral|contrato)/],
+['Estudios',/\b(estudio|estudios|examen|colegio|universidad|escuela|tesis|notas|carrera)/],
+['Economía',/\b(econom|deuda|dinero|pago|arriendo|sustento|finanza|provision|plata|credito)/],
+['Vida espiritual',/\b(espiritual|fe|bautis|salvacion|conversion|perdon|animo|paz|ayuno|biblia|santo espiritu|iglesia|fortalec|tentacion)\b/]];
+function barrasH(p,filas,max){filas.forEach(([t,v])=>{const f=el('div','hbar'),b=el('i');b.style.width=(max?Math.max(v?2:0,v/max*100):0)+'%';f.append(el('span','',t),el('span'),el('span','',String(v)));f.children[1].append(b);p.append(f)})}
+function grafico(bk,por){
+const NS='http://www.w3.org/2000/svg',W=340,H=190,L=26,B=24,T=8,R=4,mk=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e};
+const svg=mk('svg',{viewBox:'0 0 '+W+' '+H,class:'grafico',role:'img','aria-label':'Gráfico de barras por '+por+': pedidos, agradecimientos y pedidos respondidos'});
+const max=Math.max(1,...bk.flatMap(b=>[b.p,b.g,b.r])),tope=max<=10?Math.ceil(max/2)*2:Math.ceil(max/10)*10,alto=H-B-T;
+[0,tope/2,tope].forEach(v=>{const y=T+alto-v/tope*alto;svg.append(mk('line',{x1:L,x2:W-R,y1:y,y2:y}));const t=mk('text',{x:L-4,y:y+3,'text-anchor':'end'});t.textContent=Math.round(v);svg.append(t)});
+const gw=(W-L-R)/bk.length,bw=Math.max(2,Math.min(12,(gw-3)/3)),cada=Math.ceil(bk.length/8);
+bk.forEach((b,i)=>{const x0=L+i*gw+(gw-3*bw)/2;
+[['p','--c1'],['g','--c2'],['r','--c3']].forEach(([k,c],j)=>{const h=b[k]/tope*alto;svg.append(mk('rect',{x:x0+j*bw,y:T+alto-h,width:bw-.5,height:Math.max(h,b[k]?1.5:0),rx:1.5,style:'fill:var('+c+')'}))});
+if(i%cada===0){const t=mk('text',{x:L+i*gw+gw/2,y:H-8,'text-anchor':'middle'});t.textContent=b.etq;svg.append(t)}});
+return svg}
+function pantallaEstadisticas(p){
+if(!token)return p.append(el('p','','Entre como administrador en Ajustes.'));
+if(!cargado)return p.append(el('p','','Cargando…'));
+const ahora=Date.now(),P=PERIODOS[periodo],todos=Object.values(datos);
+const op=el('div','opciones');
+Object.entries(PERIODOS).forEach(([k,x])=>{const b=boton(x.t,()=>{periodo=k;verTodos=false;const y=scrollY;pintar();scrollTo(0,y)});b.setAttribute('aria-pressed',periodo===k);op.append(b)});
+p.append(op,el('p'));
+const primero=todos.length?Math.min(...todos.map(n=>n.hora)):ahora;
+const desde=P.dias?inicioDia(ahora-(P.dias-1)*DIA):inicioDia(primero);
+const lista=todos.filter(n=>n.hora>=desde);
+const antes=P.dias?todos.filter(n=>n.hora>=desde-P.dias*DIA&&n.hora<desde):null;
+const cuenta=l=>({p:l.filter(n=>n.tipo==='pedido').length,g:l.filter(n=>n.tipo==='gracias').length,r:l.filter(n=>n.tipo==='pedido'&&n.respuesta).length});
+const c=cuenta(lista);
+if(!lista.length){const v=el('div','caja');v.append(el('p','','Todavía no hay mensajes en este período.'));return p.append(v)}
+// cifras
+const cif=el('div','cifras');
+[[c.p,'Pedidos'],[c.g,'Agradecimientos'],[c.r,'Pedidos respondidos'],[c.p?Math.round(c.r/c.p*100)+'%':'—','Respondidos']].forEach(([v,t])=>{const d=el('div','cifra');d.append(el('b','',String(v)),el('span','',t));cif.append(d)});
+p.append(cif);
+// grafico
+const bk=[];for(let t=inicioDe[P.por](desde);t<=ahora;t=siguiente(t,P.por)){const f=new Date(t);
+bk.push({t,p:0,g:0,r:0,etq:P.por==='dia'?f.toLocaleDateString('es-CL',{weekday:'short'}).replace('.',''):P.por==='semana'?f.getDate()+'/'+(f.getMonth()+1):f.toLocaleDateString('es-CL',{month:'short'}).replace('.','')+(P.dias===0||P.dias>300?' '+String(f.getFullYear()).slice(2):'')})}
+const mostrados=bk.slice(-36),indice=new Map(mostrados.map(b=>[b.t,b]));
+lista.forEach(n=>{const b=indice.get(inicioDe[P.por](n.hora));if(!b)return;if(n.tipo==='gracias')b.g++;else{b.p++;if(n.respuesta)b.r++}});
+const g=el('div','caja');g.append(el('h3','','Cuánto se ora por '+(P.por==='dia'?'día':P.por==='semana'?'semana':'mes')),grafico(mostrados,P.por));
+const ley=el('div','leyenda');[['Pedidos','--c1'],['Agradecimientos','--c2'],['Respondidos','--c3']].forEach(([t,k])=>{const x=el('span','',t);x.style.setProperty('--k','var('+k+')');ley.append(x)});g.append(ley);
+const det=el('details'),tb=el('table');det.append(el('summary','','Ver los números'),tb);
+const fila=(a,tag)=>{const tr=el('tr');a.forEach(x=>tr.append(el(tag||'td','',String(x))));tb.append(tr)};
+fila(['','Ped.','Agr.','Resp.'],'th');mostrados.forEach(b=>fila([b.etq,b.p,b.g,b.r]));g.append(det);p.append(g);
+// comparacion y equilibrio
+const k=el('div','caja');k.append(el('h3','','Comparación y equilibrio'));
+if(antes){const a=cuenta(antes),cmp=(x,y,t)=>t+': '+x+(x===y?' (igual que el período anterior)':' ('+Math.abs(x-y)+(x>y?' más':' menos')+' que el período anterior, que tuvo '+y+')');
+k.append(el('p','',cmp(c.p,a.p,'Pedidos')),el('p','',cmp(c.g,a.g,'Agradecimientos')))}
+const A=c.g+c.r;
+k.append(el('p','',!c.p&&!A?'Aún no hay datos.':!c.p?'Hay '+A+' agradecimientos y ningún pedido.':!A?'Todavía no hay agradecimientos ni respuestas.':A>=c.p?(fm(A/c.p)==='1'?'Por cada pedido hay 1 agradecimiento':'Por cada pedido hay '+fm(A/c.p)+' agradecimientos')+' (incluye las respuestas de Dios).':'Por cada '+fm(c.p/A)+' pedidos hay 1 agradecimiento (incluye las respuestas de Dios).'));
+p.append(k);
+// pedidos esperando respuesta
+const espera=todos.filter(n=>n.tipo==='pedido'&&!n.respuesta),e=el('div','caja');e.append(el('h3','','Pedidos esperando respuesta'));
+e.append(el('p','',espera.length?espera.length+(espera.length===1?' pedido sigue':' pedidos siguen')+' sin respuesta. El más antiguo lleva '+Math.floor((ahora-Math.min(...espera.map(n=>n.hora)))/DIA)+' días.':'No hay pedidos esperando respuesta.'));p.append(e);
+// tiempo de respuesta
+const tr=lista.filter(n=>n.tipo==='pedido'&&n.respondido),t=el('div','caja');t.append(el('h3','','Tiempo de respuesta'));
+if(tr.length){const h=tr.reduce((s,n)=>s+(n.respondido-n.hora),0)/tr.length/36e5;t.append(el('p','','En promedio, un pedido se responde en '+(h<1?'menos de 1 hora':h<48?Math.round(h)+' horas':fm(h/24)+' días')+'. ('+tr.length+(tr.length===1?' pedido medido':' pedidos medidos')+')'))}
+else t.append(el('p','','Aún sin datos. Se mide con los pedidos respondidos desde esta versión.'));p.append(t);
+// participacion
+const reg=Object.keys(nombres).length,autores=new Map();
+lista.forEach(n=>{if(!n.autor)return;const a=autores.get(n.autor)||{nombre:(nombres[n.autor]&&nombres[n.autor].nombre)||n.nombre,m:0,dias:new Set()};a.m++;a.dias.add(inicioDia(n.hora));autores.set(n.autor,a)});
+const q=el('div','caja');q.append(el('h3','','Participación'));
+q.append(el('p','',reg?'Participaron '+autores.size+' de '+reg+' hermanos registrados. '+Math.max(0,reg-autores.size)+(reg-autores.size===1?' no ha escrito':' no han escrito')+' en este período.':'Aún no hay hermanos registrados.'));p.append(q);
+// dias de la semana
+const dow=[0,0,0,0,0,0,0];lista.forEach(n=>dow[(new Date(n.hora).getDay()+6)%7]++);
+const dsem=el('div','caja');dsem.append(el('h3','','Días con más oración'));
+barrasH(dsem,['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'].map((d,i)=>[d,dow[i]]),Math.max(...dow));p.append(dsem);
+// constancia
+const sem=new Map();todos.forEach(n=>{const w=inicioSemana(n.hora);sem.set(w,(sem.get(w)||0)+1)});
+let w=inicioSemana(ahora);if(!sem.has(w))w=inicioSemana(w-1);let racha=0;while(sem.has(w)){racha++;w=inicioSemana(w-1)}
+const mejor=new Map();lista.forEach(n=>{const w=inicioSemana(n.hora);mejor.set(w,(mejor.get(w)||0)+1)});
+const [mw,mn]=[...mejor.entries()].sort((a,b)=>b[1]-a[1])[0];
+const cs=el('div','caja');cs.append(el('h3','','Constancia'),el('p','',racha?racha+(racha===1?' semana seguida':' semanas seguidas')+' con oración.':'No hay una racha activa.'),el('p','','Semana con más oración del período: la del '+fecha(mw)+' ('+mn+' mensajes).'));p.append(cs);
+// temas
+const pedidos=lista.filter(n=>n.tipo==='pedido'),conteo=TEMAS.map(([t])=>[t,0]);let otros=0;
+pedidos.forEach(n=>{const x=norm(n.texto);let alguno=false;TEMAS.forEach(([,re],i)=>{if(re.test(x)){conteo[i][1]++;alguno=true}});if(!alguno)otros++});
+const tm=el('div','caja');tm.append(el('h3','','Temas de los pedidos (aproximado)'));
+barrasH(tm,[...conteo,['Otros',otros]],Math.max(1,...conteo.map(x=>x[1]),otros));
+tm.append(el('small','','Se detectan por palabras clave. Un pedido puede estar en varios temas. Solo se muestran totales.'));p.append(tm);
+// ranking
+const rk=[...autores.values()].sort((a,b)=>b.dias.size-a.dias.size||b.m-a.m||a.nombre.localeCompare(b.nombre,'es'));
+const rc=el('div','caja');rc.append(el('h3','','Quién participa más'),el('small','','Ordenado por días en que participó y luego por mensajes.'));
+(verTodos?rk:rk.slice(0,10)).forEach((a,i)=>{const f=el('p','',(i+1)+'. '+a.nombre+' — '+a.dias.size+(a.dias.size===1?' día':' días')+' · '+a.m+(a.m===1?' mensaje':' mensajes'));rc.append(f)});
+if(rk.length>10)rc.append(boton(verTodos?'Mostrar solo los 10 primeros':'Mostrar todos ('+rk.length+')',()=>{verTodos=!verTodos;const y=scrollY;pintar();scrollTo(0,y)},'ancho'));
+p.append(rc)}
 
 /* ---- papelera (solo administrador) ---- */
 function pantallaPapelera(p){
@@ -430,8 +558,12 @@ const correo=async()=>{estado.textContent='Enviando…';
 try{await cuenta('sendOobCode',{requestType:'PASSWORD_RESET',email:CORREO});estado.textContent='Enviamos un enlace a '+CORREO+'. Ábralo para crear la clave nueva. Revise también el correo no deseado.'}
 catch(e){estado.textContent='No se pudo enviar el correo. Intente más tarde.'}};
 if(token){const marca=leer('celularAdmin',false);
-a.append(el('p','','La sesión de administrador está abierta. Vuelva al menú para editar o borrar.'),boton('Usuarios y permisos',()=>ir('usuarios'),'ancho lleno'),boton('Documento para imprimir',()=>ir('documento'),'ancho lleno'),boton('Papelera',()=>ir('papelera'),'ancho lleno'),
-boton(marca?'Quitar: este es el celular del administrador':'Marcar como celular del administrador',()=>{poner('celularAdmin',!marca);mensaje=marca?'Marca quitada.':'Este celular le avisará de las solicitudes de permiso.';pintar()},'ancho'),boton('Cambiar clave (por correo)',correo,'ancho'),boton('Cerrar sesión de administrador',cerrarSesion,'ancho lleno'))}
+const viejos=Object.entries(datos||{}).filter(([k,n])=>n&&n.tipo==='pedido'&&n.respuesta&&!n.desde&&n.archivado!==true&&typeof n.hora==='number');
+const fechar=el('div');
+if(viejos.length){if(abierta&&abierta.modo==='fechar')fechar.append(confirmacion('Hay '+viejos.length+' pedido(s) respondido(s) antiguos sin fecha. Se usará la fecha en que se escribió cada pedido. Los que tengan más de 10 días pasarán de inmediato al archivo. Esto se hace una sola vez.','Sí, poner fecha',async()=>{const x={};viejos.forEach(([k,n])=>x['publico/'+k+'/desde']=n.hora);await pedir('','PATCH',x);await listo('Listo: '+viejos.length+' pedido(s) con fecha.')}));
+else fechar.append(boton('Poner fecha a los pedidos respondidos antiguos ('+viejos.length+')',()=>abrir(null,'fechar'),'ancho'))}
+a.append(el('p','','La sesión de administrador está abierta. Vuelva al menú para editar o borrar.'),boton('Usuarios y permisos',()=>ir('usuarios'),'ancho lleno'),boton('Documento para imprimir',()=>ir('documento'),'ancho lleno'),boton('Estadísticas de oración',()=>ir('estadisticas'),'ancho lleno'),boton('Papelera',()=>ir('papelera'),'ancho lleno'),
+boton(marca?'Quitar: este es el celular del administrador':'Marcar como celular del administrador',()=>{poner('celularAdmin',!marca);mensaje=marca?'Marca quitada.':'Este celular le avisará de las solicitudes de permiso.';pintar()},'ancho'),boton('Cambiar clave (por correo)',correo,'ancho'),fechar,boton('Cerrar sesión de administrador',cerrarSesion,'ancho lleno'))}
 else if(!verIngreso)a.append(boton('Administrador',()=>{verIngreso=true;pintar();$('clave').focus()},'ancho'));
 else{const [l,i]=campo('Clave de administrador','',60,'input');i.type='password';i.id='clave';i.autocomplete='off';
 const entrar=boton('Entrar',async()=>{if(!i.value)return;entrar.disabled=true;estado.textContent='Comprobando…';
