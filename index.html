@@ -148,6 +148,19 @@ addEventListener('hashchange',mostrarVista);
 $('abrirAjustes').onclick=()=>ir('ajustes');
 
 const TITULOS={pedidos:'Pedidos',agradecimientos:'Agradecimientos',promesas:'Promesas',frases:'Frases',ajustes:'Ajustes',archivo:'Archivo de agradecimientos',mios:'Mis escritos',registro:'Mi nombre',papelera:'Papelera',estadisticas:'Estadísticas de oración',usuarios:'Usuarios y permisos',documento:'Documento para imprimir'};
+/* ---- instalar como aplicación ---- */
+let evInstalar=null;
+const esIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const instalada=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true||leer('instalada',false);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();evInstalar=e;if(vista==='menu'&&!abierta)pintar()});
+addEventListener('appinstalled',()=>{evInstalar=null;poner('instalada',true);if(vista==='menu')pintar()});
+function cajaInstalar(){
+if(instalada()||leer('ocultarInstalar',false))return null;
+if(!evInstalar&&!esIOS)return null;
+const c=el('div','caja');c.append(el('p','grande','Tenga Oremos en su celular como una aplicación'));
+if(evInstalar)c.append(boton('Instalar en mi celular',async()=>{const e=evInstalar;evInstalar=null;try{e.prompt();const r=await e.userChoice;if(r&&r.outcome==='accepted')poner('instalada',true)}catch(x){}pintar()},'ancho lleno'));
+else{const o=el('ol');['Toque el botón Compartir de abajo (un cuadrado con una flecha hacia arriba).','Elija «Añadir a pantalla de inicio».','Toque «Añadir».'].forEach(t=>o.append(el('li','',t)));c.append(o)}
+c.append(boton('Ahora no',()=>{poner('ocultarInstalar',true);pintar()},'ancho'));return c}
 function pintar(){
 $('barraAdmin').hidden=!token;
 const p=$('pantalla');p.replaceChildren();
@@ -156,6 +169,7 @@ const esAdmin=leer('celularAdmin',false),np=Object.keys(pendientes).length;
 if(esAdmin&&np)m.append(boton('Hay '+np+(np===1?' solicitud':' solicitudes')+' de permiso',()=>ir(token?'usuarios':'ajustes'),'lleno'));
 const total=nuevos('pedido')+nuevos('gracias');
 if(total)p.append(el('div','grande',total===1?'Hay 1 mensaje nuevo':'Hay '+total+' mensajes nuevos'));
+const ib=cajaInstalar();if(ib)p.append(ib);
 const cuantos={pedidos:nuevos('pedido'),agradecimientos:nuevos('gracias')};
 ['pedidos','agradecimientos','promesas','frases','mios'].forEach(s=>m.append(boton(TITULOS[s]+(cuantos[s]?' ('+cuantos[s]+(cuantos[s]===1?' nuevo)':' nuevos)'):''),()=>ir(s))));
 if(registrado())m.append(el('p','','Usted es: '+miNombre()));
