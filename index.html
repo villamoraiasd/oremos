@@ -274,6 +274,7 @@ if(!(token||esMio(n)))return c;
 if(abierta&&abierta.id===id){c.append(formTarjeta(id,n));return c}
 const a=el('div','acciones');
 if(n.tipo==='pedido')a.append(boton(n.respuesta?'Editar respuesta':'Agradecer respuesta',()=>abrir(id,'respuesta'),n.respuesta?'':'lleno'));
+if(n.tipo==='pedido'&&n.respuesta)a.append(boton('Borrar respuesta',()=>abrir(id,'quitarresp'),'peligro'));
 if(token||!(n.tipo==='pedido'&&n.respuesta))a.append(boton(token&&n.tipo==='pedido'&&n.respuesta?'Editar pedido':'Editar',()=>abrir(id,'texto')));
 if(token||!(n.tipo==='pedido'&&n.respuesta))a.append(boton('Borrar',()=>abrir(id,'borrar'),'peligro'));
 if(token){const x=boton(arch?'Sacar del archivo':'Archivar',async()=>{x.disabled=true;
@@ -283,6 +284,7 @@ c.append(a);return c}
 function formTarjeta(id,n){
 const modo=abierta.modo;
 if(modo==='borrar')return confirmacion('¿Seguro que quiere borrarlo?','Sí, borrar',async()=>{await cambiar(aPapelera([id]));await listo(token?'Borrado. Quedó en la papelera.':'Borrado.')});
+if(modo==='quitarresp')return confirmacion('¿Borrar la respuesta? El pedido volverá a Pedidos.','Sí, borrar la respuesta',async()=>{const nuevo={...n};delete nuevo.respuesta;delete nuevo.respondido;delete nuevo.desde;if(nuevo.archivado===true)delete nuevo.archivado;await cambiar({['publico/'+id]:nuevo});await listo('Listo. El pedido volvió a Pedidos.')});
 const f=el('div'),error=el('p'),a=el('div','acciones');
 const primera=modo==='respuesta'&&!n.respuesta;
 const guardar=async v=>{const nuevo={...n};
