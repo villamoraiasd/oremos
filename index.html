@@ -151,14 +151,14 @@ const TITULOS={pedidos:'Pedidos',agradecimientos:'Agradecimientos',promesas:'Pro
 /* ---- instalar como aplicación ---- */
 let evInstalar=null;
 const esIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const instalada=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true||leer('instalada',false);
+const instalada=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();evInstalar=e;if(vista==='menu'&&!abierta)pintar()});
-addEventListener('appinstalled',()=>{evInstalar=null;poner('instalada',true);if(vista==='menu')pintar()});
+addEventListener('appinstalled',()=>{evInstalar=null;if(vista==='menu')pintar()});
 function cajaInstalar(){
 if(instalada()||leer('ocultarInstalar',false))return null;
 if(!evInstalar&&!esIOS)return null;
 const c=el('div','caja');c.append(el('p','grande','Tenga Oremos en su celular como una aplicación'));
-if(evInstalar)c.append(boton('Instalar en mi celular',async()=>{const e=evInstalar;evInstalar=null;try{e.prompt();const r=await e.userChoice;if(r&&r.outcome==='accepted')poner('instalada',true)}catch(x){}pintar()},'ancho lleno'));
+if(evInstalar)c.append(boton('Instalar en mi celular',async()=>{const e=evInstalar;evInstalar=null;try{e.prompt();const r=await e.userChoice;}catch(x){}pintar()},'ancho lleno'));
 else{const o=el('ol');['Toque el botón Compartir de abajo (un cuadrado con una flecha hacia arriba).','Elija «Añadir a pantalla de inicio».','Toque «Añadir».'].forEach(t=>o.append(el('li','',t)));c.append(o)}
 c.append(boton('Ahora no',()=>{poner('ocultarInstalar',true);pintar()},'ancho'));return c}
 function pintar(){
