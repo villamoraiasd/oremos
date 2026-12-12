@@ -228,7 +228,7 @@ p.append(m);pintarBarra();return}
 pintarBarra();
 const visto={pedidos:'pedido',agradecimientos:'gracias'}[vista];
 if(visto&&cargado){vistos[visto]=Date.now();poner('vistos',vistos)}
-const atras={archivo:['agradecimientos','← Volver a Agradecimientos'],estadisticas:['ajustes','← Volver a Ajustes'],papelera:['ajustes','← Volver a Ajustes'],usuarios:['ajustes','← Volver a Ajustes'],documento:['ajustes','← Volver a Ajustes'],promesas:['mas','← Volver a Más'],frases:['mas','← Volver a Más'],mios:['mas','← Volver a Más'],ajustes:token||registrado()?['mas','← Volver a Más']:['registro','← Volver']}[vista];
+const atras={pedir:['menu','← Volver a Inicio'],dar:['menu','← Volver a Inicio'],archivo:['agradecimientos','← Volver a Agradecimientos'],estadisticas:['ajustes','← Volver a Ajustes'],papelera:['ajustes','← Volver a Ajustes'],usuarios:['ajustes','← Volver a Ajustes'],documento:['ajustes','← Volver a Ajustes'],promesas:['mas','← Volver a Más'],frases:['mas','← Volver a Más'],mios:['mas','← Volver a Más'],ajustes:token||registrado()?['mas','← Volver a Más']:['registro','← Volver']}[vista];
 if(atras)p.append(boton(atras[1],()=>ir(atras[0]),'ancho'));
 if(vista!=='pedidos'&&vista!=='agradecimientos')p.append(el('h2','',vista==='registro'&&!token&&!registrado()?'Bienvenido a Oremos Juntos':TITULOS[vista]));
 if(mensaje){const m=el('p','respuesta',mensaje);m.setAttribute('role','status');p.append(m)}
