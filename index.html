@@ -27,6 +27,12 @@ button:not(:disabled):active{transform:scale(.95);filter:brightness(.88);box-sha
 .menu button:not(:disabled):active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){button{transition:none}button:not(:disabled):active{transform:none}}
 button:disabled{opacity:.5}
+.reac{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 4px}
+.reac button{min-height:48px;padding:4px 14px;border-radius:999px;border-color:var(--soft);font-size:1.15rem}
+.reac button.mia{background:var(--calido);border-color:var(--gold)}
+.reac button.num{font-size:1rem;min-width:48px;padding:4px 10px;color:var(--fg)}
+.reac .gris{filter:grayscale(1);opacity:.55}
+.quienes{color:var(--muted);margin:2px 0 6px;font-size:.95rem}
 .lleno{background:var(--acc);color:var(--on)}
 .ancho{width:100%;margin-top:10px}
 .peligro{color:var(--danger);border-color:var(--danger)}
@@ -125,6 +131,16 @@ const masOpc=new Set();
 let yo=leer('yo',null), nombres={}, pendientes={}, paso='', elegido=null, solicitudes=null, aprob={}, listaNombres=null, cargandoLista=false;
 // nombres con los que este celular ya entró: puede volver a ellos sin pedir permiso
 let mis=leer('misUsuarios',{});
+// reacciones: 🙏 (ora) en pedidos, ❤️ (amor) en agradecimientos
+let reac={}, verQuien=new Set(), reacVistas=leer('reacVistas',null);if(!reacVistas){reacVistas=Date.now();poner('reacVistas',reacVistas)}
+const REAC={ora:['🙏','Estoy orando','Oran'],amor:['❤️','Me alegro','Se alegran']};
+const tiposReac=n=>n.tipo==='gracias'?['amor']:(n.respuesta?['ora','amor']:['ora']);
+const quienesReac=(id,t)=>Object.keys(((reac[id]||{})[t])||{}).filter(u=>nombres[u]);
+function misReacciones(t){let k=0;const yoU=yo&&yo.uid;Object.entries(reac).forEach(([id,o])=>{const m=datos[id];if(!m||!esMio(m))return;Object.entries(((o||{})[t])||{}).forEach(([u,h])=>{if(u!==yoU&&h>reacVistas)k++})});return k}
+async function reaccionar(id,t,b){if(!registrado())return;const u=yo.uid,mio=quienesReac(id,t).includes(u);
+const r=reac[id]=reac[id]||{};r[t]=r[t]||{};if(mio)delete r[t][u];else r[t][u]=Date.now();const y=scrollY;pintar();scrollTo(0,y);
+try{await cambiar({['reacciones/'+id+'/'+t+'/'+u]:mio?null:{'.sv':'timestamp'}})}
+catch(e){if(mio)r[t][u]=Date.now();else delete r[t][u];avisar('No se pudo guardar su reacción. Revise su internet.');const y2=scrollY;pintar();scrollTo(0,y2)}}
 let vistos=leer('vistos',null);if(!vistos){vistos={pedido:Date.now(),gracias:Date.now()};poner('vistos',vistos)}
 const registrado=()=>!!(yo&&yo.estado==='ok'&&yo.vinc&&yo.ses);
 const esMio=n=>registrado()&&n.autor===yo.uid;
@@ -221,6 +237,8 @@ const L=valor('promesas');if(L.length){const x=L[Math.floor((Date.now()-new Date
 const d=el('div','promesa');d.append(el('div','tit','Promesa de hoy'),el('div','',x.texto));if(x.cita)d.append(el('small','',x.cita));p.append(d)}
 const total=nuevos('pedido')+nuevos('gracias');
 if(total)p.append(el('div','grande',total===1?'Hay 1 mensaje nuevo':'Hay '+total+' mensajes nuevos'));
+if(registrado()){const ro=misReacciones('ora'),ra=misReacciones('amor');
+if(ro||ra)p.append(boton([ro?'🙏 '+ro+(ro===1?' hermano oró por usted':' hermanos oraron por usted'):'',ra?'❤️ '+ra+(ra===1?' hermano se alegró con usted':' hermanos se alegraron con usted'):''].filter(Boolean).join(' · '),()=>ir('mios'),'ancho'))}
 const ib=cajaInstalar();if(ib)p.append(ib);
 if(!registrado())m.append(boton(yo?'Esperando permiso del administrador':'Registrar mi nombre',()=>ir('registro'),'lleno'));
 m.append(boton('Pedir oración',()=>ir('pedir')),boton('Dar gracias',()=>ir('dar'),'dorado'));
@@ -228,6 +246,7 @@ p.append(m);pintarBarra();return}
 pintarBarra();
 const visto={pedidos:'pedido',agradecimientos:'gracias'}[vista];
 if(visto&&cargado){vistos[visto]=Date.now();poner('vistos',vistos)}
+if(vista==='mios'&&cargado){reacVistas=Date.now();poner('reacVistas',reacVistas)}
 const atras={pedir:['menu','← Volver a Inicio'],dar:['menu','← Volver a Inicio'],archivo:['agradecimientos','← Volver a Agradecimientos'],estadisticas:['ajustes','← Volver a Ajustes'],papelera:['ajustes','← Volver a Ajustes'],usuarios:['ajustes','← Volver a Ajustes'],documento:['ajustes','← Volver a Ajustes'],promesas:['mas','← Volver a Más'],frases:['mas','← Volver a Más'],mios:['mas','← Volver a Más'],ajustes:token||registrado()?['mas','← Volver a Más']:['registro','← Volver']}[vista];
 if(atras)p.append(boton(atras[1],()=>ir(atras[0]),'ancho'));
 if(vista!=='pedidos'&&vista!=='agradecimientos')p.append(el('h2','',vista==='registro'&&!token&&!registrado()?'Bienvenido a Oremos Juntos':TITULOS[vista]));
@@ -321,6 +340,14 @@ if(n.respuesta)c.append(el('p','respuesta','Dios respondió: '+n.respuesta));
 const arch=estaArchivado(n);
 if(!arch){const fin=n.tipo==='gracias'?(n.desde||n.hora)+DIEZ:(n.respuesta&&n.desde?n.desde+DIEZ:0);
 if(fin)c.append(el('small','','Pasará al archivo el '+fecha(fin)))}
+if(!eligiendo){const r=el('div','reac'),lineas=[];
+tiposReac(n).forEach(t=>{const [ico,txt,ver]=REAC[t],q=quienesReac(id,t),mio=!!(yo&&registrado()&&q.includes(yo.uid)),k=id+':'+t;
+const b=boton(ico,()=>reaccionar(id,t,b),mio?'mia':'');if(!q.length&&!mio)b.firstChild&&(b.classList.add('gris'));
+b.setAttribute('aria-pressed',mio);b.setAttribute('aria-label',txt+(mio?'. Toque para quitar':''));if(!registrado())b.disabled=true;r.append(b);
+if(q.length){const nb=boton(String(q.length),()=>{verQuien.has(k)?verQuien.delete(k):verQuien.add(k);const y=scrollY;pintar();scrollTo(0,y)},'num');
+nb.setAttribute('aria-label','Ver quiénes: '+q.length);r.append(nb);
+if(verQuien.has(k))lineas.push(el('p','quienes',ico+' '+ver+': '+q.map(u=>nombres[u].nombre).sort((a,b)=>a.localeCompare(b,'es')).join(', ')))}});
+c.append(r,...lineas)}
 if(eligiendo)return c;
 if(!token&&esMio(n)&&arch)return c.append(el('p','respuesta','Archivado: ya no se puede modificar.')),c;
 if(!(token||esMio(n)))return c;
@@ -516,7 +543,7 @@ const sel=[...elegidos].filter(i=>papelera[i]);
 if(!lista.length)return p.append(el('p','','La papelera está vacía.'));
 p.append(el('p','','Mensajes borrados: '+lista.length+'. Solo usted los ve. Marque los que quiere restaurar o borrar para siempre.'));
 const c=el('div','caja'),err=el('p');
-const nulos=ids=>{const x={};ids.forEach(i=>x['papelera/'+i]=null);return x};
+const nulos=ids=>{const x={};ids.forEach(i=>{x['papelera/'+i]=null;x['reacciones/'+i]=null});return x};
 if(confirmar==='perm')c.append(confirmacion('¿Borrar para siempre los '+sel.length+' seleccionados? No se puede deshacer.','Sí, borrar para siempre',async()=>{await cambiar(nulos(sel));await listo('Borrado para siempre.')}));
 else if(confirmar==='vaciar')c.append(confirmacion('¿Vaciar la papelera? Se borrarán para siempre los '+lista.length+' mensajes. No se puede deshacer.','Sí, vaciar la papelera',async()=>{await cambiar(nulos(lista.map(([i])=>i)));await listo('Papelera vacía.')}));
 else{
@@ -705,8 +732,11 @@ const pidieron=Object.keys(pe||{}).filter(u=>!(u in pendientes));
 conocidos=new Set(Object.keys(d));datos=d;contenido=c||{};nombres=n||{};pendientes=pe||{};cargado=true;fallo=false;
 if(llegaron.length){const x=d[llegaron[llegaron.length-1]];avisar(x.nombre+(x.tipo==='pedido'?' pide oración':' quiere dar gracias')+(llegaron.length>1?' (y '+(llegaron.length-1)+' más)':''))}
 if(!primera&&pidieron.length&&leer('celularAdmin',false))avisar('Hay una solicitud de permiso.');
+const reacAntes=registrado()?misReacciones('ora')+misReacciones('amor'):0;
+try{reac=await pedir('/reacciones')||{}}catch(e){}
+if(!primera&&registrado()){const ahoraR=misReacciones('ora')+misReacciones('amor');if(ahoraR>reacAntes)avisar(ahoraR-reacAntes===1?'Un hermano reaccionó a lo que usted escribió.':(ahoraR-reacAntes)+' hermanos reaccionaron a lo que usted escribió.')}
 if(token){try{solicitudes=await pedir('/solicitudes')||{}}catch(e){}try{papelera=await pedir('/papelera')||{}}catch(e){}try{aprob=await pedir('/aprobados')||{}}catch(e){}}
-const ahora=JSON.stringify([d,c,n,pe,solicitudes,papelera,aprob,yo]);
+const ahora=JSON.stringify([d,c,n,pe,solicitudes,papelera,aprob,yo,reac]);
 // no redibuja mientras alguien escribe o confirma algo
 if(ahora!==antes&&!abierta&&!confirmar&&!escribiendo()&&paso!=='nuevo'&&vista!=='ajustes'){antes=ahora;const y=scrollY;pintar();scrollTo(0,y)}}
 
