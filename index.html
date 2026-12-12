@@ -119,14 +119,18 @@ oscuro.addEventListener('change',pintarTema);pintarTema();
 
 /* ---- datos ---- */
 let datos={}, contenido={}, token='', vista='menu', abierta=null, eligiendo=false, elegidos=new Set(), confirmar=null, conocidos=null, mensaje='', cargado=false, fallo=false;
-let anterior=leer('anterior',null), papelera=null, mensajePendiente='', ultimoMuro=leer('ultimoMuro','pedidos');
+let anterior=leer('anterior',null);
+let papelera=null, mensajePendiente='', ultimoMuro=leer('ultimoMuro','pedidos');
 const masOpc=new Set();
-let yo=leer('yo',null), nombres={}, pendientes={}, paso='', elegido=null, solicitudes=null, aprob={};
+let yo=leer('yo',null), nombres={}, pendientes={}, paso='', elegido=null, solicitudes=null, aprob={}, listaNombres=null, cargandoLista=false;
+// nombres con los que este celular ya entró: puede volver a ellos sin pedir permiso
+let mis=leer('misUsuarios',{});
 let vistos=leer('vistos',null);if(!vistos){vistos={pedido:Date.now(),gracias:Date.now()};poner('vistos',vistos)}
 const registrado=()=>!!(yo&&yo.estado==='ok'&&yo.vinc&&yo.ses);
 const esMio=n=>registrado()&&n.autor===yo.uid;
 const miNombre=()=>yo&&nombres[yo.uid]?nombres[yo.uid].nombre:(yo&&yo.nombre)||'';
-function guardarYo(v){yo=v;poner('yo',v)}
+function guardarYo(v){yo=v;poner('yo',v);if(v&&v.uid&&v.vinc&&v.ses){mis[v.uid]={uid:v.uid,nombre:v.nombre,estado:'ok',vinc:true,ses:v.ses,llave:v.llave};poner('misUsuarios',mis)}}
+function olvidar(uid){if(mis[uid]){delete mis[uid];poner('misUsuarios',mis)}}
 const clavar=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[.#$\[\]\/\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim();
 const DIEZ=10*864e5;
 // archivado a mano, o por pasar 10 días (agradecimientos: desde que se escriben; pedidos: desde que se respondieron)
@@ -357,31 +361,53 @@ a.append(ok,boton('Cancelar',cerrar));f.append(a,error);return f}
 /* ---- registro de nombres ---- */
 const ordenados=()=>Object.entries(nombres).sort((a,b)=>a[1].nombre.localeCompare(b[1].nombre,'es'));
 const ocupado=(k,uid)=>Object.entries(nombres).some(([i,u])=>i!==uid&&u.key===k);
-function irPaso(x){paso=x;elegido=null;confirmar=null;mensaje='';pintar();scrollTo(0,0)}
-async function volverAnterior(){const a=anterior;anterior=null;poner('anterior',null);
-guardarYo(a.ses&&a.vinc?a:{...a,estado:'ok',vinc:false});tokDe='';revisado=0;await listo('Volvió a su usuario.');if(yo)ir('menu')}
+function irPaso(x){paso=x;elegido=null;confirmar=null;mensaje='';listaNombres=null;pintar();scrollTo(0,0)}
+if(anterior&&anterior.uid&&!mis[anterior.uid]){mis[anterior.uid]=anterior;poner('misUsuarios',mis)}
+async function entrarComo(uid){const g=mis[uid];if(!g)return;if(anterior&&anterior.uid===uid){anterior=null;poner('anterior',null)}
+guardarYo(g.ses&&g.vinc?{...g}:{...g,estado:'ok',vinc:false});tokDe='';revisado=0;paso='';elegido=null;await listo('');if(registrado())ir('menu')}
+const volverAnterior=()=>entrarComo(anterior.uid);
+async function asegurarSesion(){if(yo&&yo.ses)return yo.ses;const ses=await nuevaSesion();guardarYo({ses,estado:'nuevo'});return ses}
+async function cargarLista(){if(cargandoLista)return;cargandoLista=true;
+try{await asegurarSesion();listaNombres=await pedir('/nombres')||{}}catch(e){listaNombres=null;mensaje=/OPERATION_NOT_ALLOWED|ADMIN_ONLY/.test(e.message)?'Falta activar el acceso en Firebase. Avise al administrador.':'No se pudo cargar la lista. Revise su internet.';paso=''}
+cargandoLista=false;pintar()}
+async function enviarSolicitud(nombre,key,b,estado){b.disabled=true;estado.textContent='Enviando…';
+try{const ses=await asegurarSesion();
+await pedir('','PATCH',{['solicitudes/'+ses.a]:{nombre,key,hora:{'.sv':'timestamp'}},['pendientes/'+ses.a]:{'.sv':'timestamp'}});
+guardarYo({ses,nombre,estado:'espera'});paso='';elegido=null;await listo('')}
+catch(e){b.disabled=false;estado.textContent=/OPERATION_NOT_ALLOWED|ADMIN_ONLY/.test(e.message)?'Falta activar el acceso en Firebase. Avise al administrador.':'No se pudo enviar. Revise su internet e intente otra vez.'}}
 function pantallaRegistro(p){
 const c=el('div','caja'),estado=el('p');estado.setAttribute('role','status');
 if(registrado()){p.append(c);return c.append(el('p','','Este celular está registrado como: '+miNombre()),el('p','','Si su nombre está mal escrito, pida al administrador que lo corrija.'))}
-if(yo&&yo.estado==='ok'){p.append(c);return c.append(el('p','','Conectando este celular con su nombre «'+(yo.nombre||'')+'»… Necesita internet.'))}
-const ib=cajaInstalar();if(ib)p.append(ib);p.append(c);
-if(yo&&yo.estado==='espera'){
+if(yo&&yo.estado==='ok'){p.append(c);return c.append(el('p','','Entrando como «'+(yo.nombre||'')+'»… Necesita internet.'))}
+const admin=()=>{if(!token)p.append(el('p'),boton('Soy el administrador',()=>ir('ajustes'),'ancho'))};
+if(yo&&yo.estado==='espera'){p.append(c);
 c.append(el('p','grande','Su solicitud fue enviada'),el('p','','Pidió entrar como «'+yo.nombre+'». Avise al administrador de la iglesia. Cuando lo apruebe, la app se abrirá sola.'));
 if(abierta&&abierta.modo==='cancelarSol')c.append(confirmacion('¿Cancelar su solicitud?','Sí, cancelar',async()=>{await pedir('','PATCH',{['solicitudes/'+yo.ses.a]:null,['pendientes/'+yo.ses.a]:null});guardarYo({ses:yo.ses,estado:'nuevo'});await listo('Solicitud cancelada.')}));
 else c.append(boton('Cancelar mi solicitud',()=>abrir(null,'cancelarSol'),'ancho'));
+if(token)p.append(el('p'),boton('Aprobar esta solicitud',()=>ir('usuarios'),'ancho lleno'));else admin();
 return}
-c.append(el('p','','Para entrar, escriba su nombre y apellido. El administrador de la iglesia lo aprobará.'),el('p','','Si ya usaba la app en otro celular, escriba el mismo nombre.'));
-const [l,i]=campo('Su nombre y apellido','',40,'input');i.id='nuevoNombre';
-const ok=boton('Enviar solicitud',async()=>{const nombre=i.value.trim().replace(/\s+/g,' '),key=clavar(nombre);
+const ib=cajaInstalar();if(ib)p.append(ib);p.append(c);
+if(paso==='lista'||paso==='nuevo'){if(!listaNombres){c.append(el('p','','Cargando… Necesita internet.'));cargarLista();return}}
+if(paso==='lista'){
+if(elegido&&listaNombres[elegido]){const n=listaNombres[elegido];
+if(mis[elegido]){c.append(el('p','','Este celular ya entró antes como «'+n.nombre+'».'),boton('Entrar como «'+n.nombre+'»',()=>entrarComo(elegido),'lleno ancho'))}
+else{c.append(el('p','','¿Es usted realmente «'+n.nombre+'»?'),el('p','','Este celular no ha entrado antes con ese nombre, así que el administrador recibirá una solicitud.'));
+const ok=boton('Sí, soy «'+n.nombre+'»: pedir permiso',()=>enviarSolicitud(n.nombre,n.key,ok,estado),'lleno ancho');c.append(ok)}
+return c.append(boton('No, volver a la lista',()=>{elegido=null;pintar()},'ancho'),estado)}
+const lista=Object.entries(listaNombres).sort((a,b)=>a[1].nombre.localeCompare(b[1].nombre,'es'));
+c.append(el('p','',lista.length?'Toque su nombre:':'Todavía no hay nombres.'));
+lista.forEach(([uid,u])=>c.append(boton(u.nombre+(mis[uid]?' (este celular)':''),()=>{elegido=uid;pintar()},'ancho')));
+return c.append(boton('Volver',()=>irPaso(''),'ancho lleno'))}
+if(paso==='nuevo'){
+const [l,i]=campo('Escriba su nombre y apellido','',40,'input');i.id='nuevoNombre';
+const ok=boton('Enviar solicitud',()=>{const nombre=i.value.trim().replace(/\s+/g,' '),key=clavar(nombre);
 if(!key)return estado.textContent='Escriba su nombre.';
-ok.disabled=true;estado.textContent='Enviando…';
-try{const ses=(yo&&yo.ses)||await nuevaSesion();guardarYo({ses,estado:'nuevo'});
-await pedir('','PATCH',{['solicitudes/'+ses.a]:{nombre,key,hora:{'.sv':'timestamp'}},['pendientes/'+ses.a]:{'.sv':'timestamp'}});
-guardarYo({ses,nombre,estado:'espera'});await listo('')}
-catch(e){ok.disabled=false;estado.textContent=/OPERATION_NOT_ALLOWED|ADMIN_ONLY/.test(e.message)?'Falta activar el acceso en Firebase. Avise al administrador.':'No se pudo enviar. Revise su internet e intente otra vez.'}},'lleno ancho');
-c.append(l,ok,estado);
-if(anterior)c.append(el('p','','Su usuario anterior en este celular: «'+(anterior.nombre||'')+'».'),boton('Volver a mi usuario',volverAnterior,'ancho'));
-if(!token)p.append(el('p'),boton('Soy el administrador',()=>ir('ajustes'),'ancho'))}
+if(Object.values(listaNombres).some(u=>u.key===key))return estado.textContent='Ese nombre ya existe. Si es usted, vuelva y tóquelo en «Ya estoy en la lista».';
+enviarSolicitud(nombre,key,ok,estado)},'lleno ancho');
+return c.append(el('p','','El administrador de la iglesia aprobará su nombre.'),l,ok,boton('Volver',()=>irPaso(''),'ancho'),estado)}
+if(anterior&&mis[anterior.uid])c.append(el('p','','Su usuario anterior en este celular: «'+(anterior.nombre||'')+'».'),boton('Volver a mi usuario',volverAnterior,'ancho lleno'));
+c.append(el('p','','Bienvenido. Elija una opción:'),boton('Ya estoy en la lista',()=>irPaso('lista'),'ancho lleno'),boton('Soy nuevo',()=>irPaso('nuevo'),'ancho'));
+admin()}
 
 /* ---- estadísticas de oración (solo administrador) ---- */
 const DIA=864e5;
@@ -630,6 +656,7 @@ const viejos=Object.entries(datos||{}).filter(([k,n])=>n&&n.tipo==='pedido'&&n.r
 const fechar=el('div');
 if(viejos.length){if(abierta&&abierta.modo==='fechar')fechar.append(confirmacion('Hay '+viejos.length+' pedido(s) respondido(s) antiguos sin fecha. Se usará la fecha en que se escribió cada pedido. Los que tengan más de 10 días pasarán de inmediato al archivo. Esto se hace una sola vez.','Sí, poner fecha',async()=>{const x={};viejos.forEach(([k,n])=>x['publico/'+k+'/desde']=n.hora);await pedir('','PATCH',x);await listo('Listo: '+viejos.length+' pedido(s) con fecha.')}));
 else fechar.append(boton('Poner fecha a los pedidos respondidos antiguos ('+viejos.length+')',()=>abrir(null,'fechar'),'ancho'))}
+if(yo&&yo.estado==='espera')a.append(boton('Aprobar este celular: «'+yo.nombre+'»',()=>ir('usuarios'),'ancho lleno'));
 a.append(el('p','','La sesión de administrador está abierta. Toque Muro para editar o borrar.'),boton('Usuarios y permisos',()=>ir('usuarios'),'ancho lleno'),boton('Documento para imprimir',()=>ir('documento'),'ancho lleno'),boton('Estadísticas de oración',()=>ir('estadisticas'),'ancho lleno'),boton('Papelera',()=>ir('papelera'),'ancho lleno'),
 boton(marca?'Quitar: este es el celular del administrador':'Marcar como celular del administrador',()=>{poner('celularAdmin',!marca);mensaje=marca?'Marca quitada.':'Este celular le avisará de las solicitudes de permiso.';pintar()},'ancho'),boton('Cambiar clave (por correo)',correo,'ancho'),fechar,boton('Cerrar sesión de administrador',cerrarSesion,'ancho lleno'))}
 else if(!verIngreso)a.append(boton('Administrador',()=>{verIngreso=true;pintar();$('clave').focus()},'ancho'));
@@ -656,11 +683,11 @@ const ses=actual.ses||await nuevaSesion();if(yo!==actual)return;guardarYo({...ac
 try{await pedir('','PATCH',{permiso:{hora:{'.sv':'timestamp'},id:actual.uid,llave:actual.llave},['aprobados/'+ses.a]:actual.uid})}
 catch(e){if(e.codigo!==401&&e.codigo!==403)throw e;
 const v=await pedir('/aprobados/'+ses.a);if(yo!==yo2)return;
-if(v!==actual.uid){anterior={...actual,ses};poner('anterior',anterior);guardarYo(null);avisar('No se pudo conectar este celular con su nombre. Escriba su nombre para pedir permiso.');return}}
+if(v!==actual.uid){anterior={...actual,ses};poner('anterior',anterior);mis[actual.uid]=anterior;poner('misUsuarios',mis);guardarYo(null);avisar('No se pudo conectar este celular con su nombre. Escriba su nombre para pedir permiso.');return}}
 if(yo!==yo2)return;guardarYo({...yo2,vinc:true});revisado=Date.now();return}
 if(actual.estado==='ok'){if(Date.now()-revisado<30000)return;
 const v=await pedir('/aprobados/'+actual.ses.a);if(yo!==actual)return;revisado=Date.now();
-if(!v){guardarYo(null);avisar('Este celular ya no está asociado a su nombre.')}else if(v!==actual.uid)guardarYo({...actual,uid:v});return}
+if(!v){olvidar(actual.uid);guardarYo(null);avisar('Este celular ya no está asociado a su nombre.')}else if(v!==actual.uid)guardarYo({...actual,uid:v});return}
 if(actual.estado==='espera'){if(!actual.ses){guardarYo(null);return}
 const v=await pedir('/aprobados/'+actual.ses.a);if(yo!==actual)return;
 if(v){guardarYo({uid:v,nombre:actual.nombre,estado:'ok',vinc:true,ses:actual.ses});revisado=Date.now();avisar('El administrador lo aprobó. ¡Bienvenido!');if(vista==='registro')ir('menu');return}
