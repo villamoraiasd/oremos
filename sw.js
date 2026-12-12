@@ -1,6 +1,6 @@
 // Primero pide la version nueva a internet; si no hay, usa la copia guardada.
-const CAJA='oremos';
-self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CAJA).then(c=>c.addAll(['./','manifest.json','icono-180.png','icono-192.png','icono-512.png'])))});
+const CAJA='oremos-3';
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CAJA).then(c=>c.addAll(['./','manifest.json','manos-180.png','manos-192.png','manos-512.png'])))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{
 const r=e.request;
