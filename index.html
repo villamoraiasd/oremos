@@ -14,7 +14,13 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{font-size:var(--size)}
 body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.5 system-ui,sans-serif}
-header{background:radial-gradient(circle at 88% 0,#f4c86966,transparent 55%),linear-gradient(135deg,#14355c,#2a65a8);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 12px 12px;border-radius:0 0 22px 22px}
+header{background:radial-gradient(circle at 88% 0,#f4c86966,transparent 55%),linear-gradient(135deg,#14355c,#2a65a8);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 12px 12px;border-radius:0 0 22px 22px;position:sticky;top:0;z-index:4;transition:padding .2s ease}
+header.chico{padding:calc(4px + env(safe-area-inset-top)) 12px 4px;border-radius:0 0 16px 16px;box-shadow:0 3px 10px #0003}
+header img{transition:width .2s,height .2s}header h1{transition:font-size .2s}
+header.chico .marca img{width:34px;height:34px;border-radius:9px}
+header.chico h1{font-size:1.05rem}
+header.chico .marca button{min-height:44px;padding:4px 12px}
+@media print{header{position:static}}
 .marca{max-width:34rem;margin:0 auto;display:flex;align-items:center;gap:8px}
 .marca img{width:46px;height:46px;border-radius:12px}
 h1{font:700 1.3rem Georgia,serif;margin:0}
@@ -743,6 +749,7 @@ if(ahora!==antes&&!abierta&&!confirmar&&!escribiendo()&&paso!=='nuevo'&&vista!==
 if(!yo&&!location.hash)location.hash='registro';
 mostrarVista();actualizar();setInterval(actualizar,5000);
 document.addEventListener('touchstart',()=>{},{passive:true});
+{const hd=document.querySelector('header');let ch=false;const rev=()=>{const c=scrollY>40;if(c!==ch){ch=c;hd.classList.toggle('chico',c)}};addEventListener('scroll',rev,{passive:true});rev()}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
